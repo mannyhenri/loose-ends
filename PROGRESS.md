@@ -1,0 +1,60 @@
+# Progress
+
+Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done by the user.
+
+| Step | Title | Status |
+|---|---|---|
+| 0 | Set up the project | done |
+| 1 | The clockwork | todo |
+| 2 | The city | todo |
+| 3 | The residents | todo |
+| 4 | Daily life | todo |
+| 5 | Weather, light and the calendar | todo |
+| 6 | Secrets and money | todo |
+| 7 | Grudges | todo |
+| 8 | Crimes that emerge | todo |
+| 9 | Physical traces | todo |
+| 10 | Witnesses and fading memory | todo |
+| 11 | Lies and statements | todo |
+| 12 | Evidence the player can find | todo |
+| 13 | The case solver | todo |
+| 14 | Fairness rules and the case builder | todo |
+| 15 | A second opinion | todo |
+| 16 | Ten thousand cases | todo |
+| 17 | Solve five cases on paper (You) | todo |
+| 18 | The style guide | todo |
+| 19 | The vector renderer | todo |
+| 20 | Light and shadow | todo |
+| 21 | The city in depth | todo |
+| 22 | Rain and wet streets | todo |
+| 23 | Surfaces and film treatment | todo |
+| 24 | Neon, lamps, vehicles and street life | todo |
+| 25 | People in motion | todo |
+| 26 | Faces and portraits | todo |
+| 27 | Interiors | todo |
+| 28 | Time of day and small movements | todo |
+| 29 | Walk the city (You) | todo |
+| 30 | The detective at work | todo |
+| 31 | Searching a scene | todo |
+| 32 | Interviews | todo |
+| 33 | Records and legwork | todo |
+| 34 | The notebook and the timeline | todo |
+| 35 | The evidence board | todo |
+| 36 | The accusation | todo |
+| 37 | A city of cases | todo |
+| 38 | First case and hints | todo |
+| 39 | Play a full case (You) | todo |
+| 40 | Difficulty levels | todo |
+| 41 | Conspiracy cases | todo |
+| 42 | Speed and accessibility | todo |
+| 43 | The full verification run | todo |
+| 44 | New players (You) | todo |
+| 45 | Release 1.0 | todo |
+
+## Notes per step
+
+### Step 0 — done
+npm-workspaces monorepo (sim, cases, solver, render, game, app, headless), TypeScript + vitest.
+Rules in CLAUDE.md, fixed choices in docs/DESIGN.md, reference images in docs/design.
+A purity test bans Math.random, Date, timers and Node/browser APIs in sim, cases and solver.
+

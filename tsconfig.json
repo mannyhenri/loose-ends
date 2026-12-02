@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/sim" },
+    { "path": "packages/cases" },
+    { "path": "packages/solver" },
+    { "path": "packages/render" },
+    { "path": "packages/game" },
+    { "path": "packages/app" },
+    { "path": "packages/headless" }
+  ]
+}
