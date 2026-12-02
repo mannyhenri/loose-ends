@@ -6,7 +6,7 @@ Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done 
 |---|---|---|
 | 0 | Set up the project | done |
 | 1 | The clockwork | done |
-| 2 | The city | todo |
+| 2 | The city | done |
 | 3 | The residents | todo |
 | 4 | Daily life | todo |
 | 5 | Weather, light and the calendar | todo |
@@ -62,4 +62,13 @@ A purity test bans Math.random, Date, timers and Node/browser APIs in sim, cases
 sim: 5-minute ticks, sfc32 seeded RNG with named forks, binary-heap scheduler (tick, then
 insertion order), frozen append-only event log with rolling hash, World with pluggable
 systems and a world hash. headless: `run --seed N --days D` prints hash and time.
+
+### Step 2 — done
+Seeded city: 8×6 street grid (150 m × 120 m blocks), meandering river with 3–4 bridges,
+five districts with generated neighbourhood names, rail line to a central station, three
+tram lines. ~180–230 buildings with floors, rooms, doors, windows and unique addresses;
+apartment and office sizes are budgeted so the city has ~230 homes and ~400–600 jobs.
+Measured over 500 seeds: 216–305 dwellings, 648–948 beds, 403–597 job slots; every
+building and room reachable; city generation ~2.5 ms. `headless map` exports an SVG.
+Pictures: docs/progress/step2-city-seed{1,2,3}.png.
 

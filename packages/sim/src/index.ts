@@ -5,3 +5,6 @@ export * from "./scheduler";
 export * from "./log";
 export * from "./world";
 export * from "./create";
+export * from "./names";
+export * from "./city";
+export * from "./svg";
