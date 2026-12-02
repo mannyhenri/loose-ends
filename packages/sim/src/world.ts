@@ -1,7 +1,9 @@
+import type { City } from "./city";
 import { Hasher } from "./hash";
 import { EventLog } from "./log";
 import { Rng } from "./rng";
 import { Scheduler } from "./scheduler";
+import type { Population } from "./people";
 import { TICKS_PER_DAY, type Tick } from "./time";
 
 /** Something that will happen at a future tick. `kind` selects the handler. */
@@ -29,6 +31,10 @@ export class World {
   readonly log = new EventLog();
   readonly scheduler = new Scheduler<SimEvent>();
   tick: Tick = 0;
+  /** Set by the city system. */
+  city!: City;
+  /** Set by the population system. */
+  pop!: Population;
   private systems: System[] = [];
   private handlers = new Map<string, Handler>();
 

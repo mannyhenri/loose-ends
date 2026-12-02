@@ -7,7 +7,7 @@ Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done 
 | 0 | Set up the project | done |
 | 1 | The clockwork | done |
 | 2 | The city | done |
-| 3 | The residents | todo |
+| 3 | The residents | done |
 | 4 | Daily life | todo |
 | 5 | Weather, light and the calendar | todo |
 | 6 | Secrets and money | todo |
@@ -71,4 +71,17 @@ apartment and office sizes are budgeted so the city has ~230 homes and ~400–60
 Measured over 500 seeds: 216–305 dwellings, 648–948 beds, 403–597 job slots; every
 building and room reachable; city generation ~2.5 ms. `headless map` exports an SVG.
 Pictures: docs/progress/step2-city-seed{1,2,3}.png.
+
+### Step 3 — done
+300 residents in ~110 households: names, age, sex, appearance (height, build, hair, coat,
+hat, shoe size, handedness, glasses, moustache), nine 0–100 traits, wealth, home, job with
+title and shift, livelihood (wage, business, pension, dependent, racket). Relationships:
+family (spouse, parent, sibling, grandparent, incl. across households), neighbours,
+coworkers, friends, rivals, lovers (affairs and courting), crew and racket ties. 3–5 crime
+lords, each with a front (bar, club, diner, pawnshop or warehouse), a crew of 3–5 and
+protection, loans, gambling and smuggling rackets on named citizens with weekly sums.
+Measured over 50 seeds: ~84 children, ~156 workers, ~8 police; ~42 of ~138 businesses
+have no staff and stand empty. The city and population now feed the world hash (all
+hashes changed from step 2). Homes gained a sofa bed (capacity +1) and some 3-bedroom flats
+so big families fit. Test fix: an infant may be under 70 cm (bound is 45 cm for age 0).
 

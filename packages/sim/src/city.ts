@@ -635,7 +635,7 @@ function furnishBuilding(b: Building, rng: Rng, s: Store, names: NameBook, cityN
     door(common, living, true);
     door(living, room(u, floor, "kitchen"), false);
     for (let i = 0; i < bedrooms; i++) door(living, room(u, floor, "bedroom"), false);
-    u.capacity = bedrooms * 2;
+    u.capacity = bedrooms * 2 + 1; // a sofa bed in the living room
     return u;
   };
   /** Stairs on every floor, the ground one opening onto `ground`. */
@@ -677,14 +677,14 @@ function furnishBuilding(b: Building, rng: Rng, s: Store, names: NameBook, cityN
       if (b.floors === 2) {
         const landing = room(u, 1, "landing");
         door(hall, landing, false);
-        beds = rng.int(2, 3);
+        beds = rng.int(2, 4);
         for (let i = 0; i < beds; i++) door(landing, room(u, 1, "bedroom"), false);
         door(landing, room(u, 1, "bathroom"), false);
       } else {
         beds = rng.int(1, 2);
         for (let i = 0; i < beds; i++) door(hall, room(u, 0, "bedroom"), false);
       }
-      u.capacity = beds * 2;
+      u.capacity = beds * 2 + 1; // a sofa bed in the parlor
       break;
     }
     case "apartment": {
@@ -698,7 +698,7 @@ function furnishBuilding(b: Building, rng: Rng, s: Store, names: NameBook, cityN
       let made = 0;
       for (let f = 1; f < b.floors; f++) {
         for (let i = 0; i < perFloor && made < flats; i++, made++) {
-          flat(st[f]!, f, rng.int(1, 2), `${f}${String.fromCharCode(65 + i)}`);
+          flat(st[f]!, f, rng.chance(0.2) ? 3 : rng.int(1, 2), `${f}${String.fromCharCode(65 + i)}`);
         }
       }
       break;
@@ -914,7 +914,7 @@ function topUpCapacity(buildings: Building[], rng: Rng, s: Store, names: NameBoo
         link(land.id, living, true);
         link(living, mk(u, "kitchen"), false);
         link(living, mk(u, "bedroom"), false);
-        u.capacity = 2;
+        u.capacity = 3;
       } else {
         u.label = names.business("office", cityName);
         u.jobSlots = rng.int(3, 6);

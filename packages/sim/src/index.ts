@@ -8,3 +8,5 @@ export * from "./create";
 export * from "./names";
 export * from "./city";
 export * from "./svg";
+export * from "./people";
+export * from "./systems";
