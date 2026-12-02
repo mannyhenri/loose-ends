@@ -5,7 +5,7 @@ Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done 
 | Step | Title | Status |
 |---|---|---|
 | 0 | Set up the project | done |
-| 1 | The clockwork | todo |
+| 1 | The clockwork | done |
 | 2 | The city | todo |
 | 3 | The residents | todo |
 | 4 | Daily life | todo |
@@ -57,4 +57,9 @@ Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done 
 npm-workspaces monorepo (sim, cases, solver, render, game, app, headless), TypeScript + vitest.
 Rules in CLAUDE.md, fixed choices in docs/DESIGN.md, reference images in docs/design.
 A purity test bans Math.random, Date, timers and Node/browser APIs in sim, cases and solver.
+
+### Step 1 — done
+sim: 5-minute ticks, sfc32 seeded RNG with named forks, binary-heap scheduler (tick, then
+insertion order), frozen append-only event log with rolling hash, World with pluggable
+systems and a world hash. headless: `run --seed N --days D` prints hash and time.
 
