@@ -810,7 +810,7 @@ function furnishBuilding(b: Building, rng: Rng, s: Store, names: NameBook, cityN
       b.floors = 3;
       b.name = names.business("police", cityName);
       const u = business(b.name, rng.int(12, 16));
-      const desk = room(u, 0, "frontdesk");
+      const desk = room(u, 0, "lobby"); // the public front desk
       door(STREET, desk, true);
       const squad = room(u, 1, "squadroom");
       door(desk, squad, true);

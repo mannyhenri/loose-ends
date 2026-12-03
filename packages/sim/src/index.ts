@@ -10,3 +10,5 @@ export * from "./city";
 export * from "./svg";
 export * from "./people";
 export * from "./systems";
+export * from "./calendar";
+export * from "./life";

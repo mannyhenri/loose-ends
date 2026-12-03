@@ -8,7 +8,7 @@ Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done 
 | 1 | The clockwork | done |
 | 2 | The city | done |
 | 3 | The residents | done |
-| 4 | Daily life | todo |
+| 4 | Daily life | done |
 | 5 | Weather, light and the calendar | todo |
 | 6 | Secrets and money | todo |
 | 7 | Grudges | todo |
@@ -84,4 +84,18 @@ Measured over 50 seeds: ~84 children, ~156 workers, ~8 police; ~42 of ~138 busin
 have no staff and stand empty. The city and population now feed the world hash (all
 hashes changed from step 2). Homes gained a sofa bed (capacity +1) and some 3-bedroom flats
 so big families fit. Test fix: an infant may be under 70 cm (bound is 45 cm for age 0).
+
+### Step 4 — done
+Event-driven routines (no per-tick updates): each person decides only when an activity
+ends — work shifts (incl. night and split shifts), sleep (later on Fri/Sat nights and
+weekend mornings, after late shifts), meals out, errands, bars, clubs, visits to friends
+and family, strolls, and lords/crew at their front. Travel along real street routes by
+walking (1.05–1.3 m/s), tram (stops within 450 m, 5 min wait, 6 m/s) or car (owners,
+9 m/s + 2 min). Room-level tracking with depart/arrive/sleep/wake/move/turned_away
+events; meetings logged when someone joins a room holding another household. Access:
+keys (home, workplace, front), public rooms during opening hours, or a host at home;
+guests leave when their last host goes. Calendar: day 0 = Monday 3 March 1947.
+Measured (seed 3/5): 60 days in ~1.0 s, ~240k events; weekday-only day workers at work
+at 11:00 on 100% of weekdays and 0% of weekends; people in bars at 22:00: 39 on
+weeknights (≈14 staff + 26 customers), 56 on weekends.
 

@@ -1,5 +1,6 @@
 import type { City } from "./city";
 import { Hasher } from "./hash";
+import type { Life } from "./life";
 import { EventLog } from "./log";
 import { Rng } from "./rng";
 import { Scheduler } from "./scheduler";
@@ -35,6 +36,8 @@ export class World {
   city!: City;
   /** Set by the population system. */
   pop!: Population;
+  /** Set by the life system. */
+  life!: Life;
   private systems: System[] = [];
   private handlers = new Map<string, Handler>();
 
