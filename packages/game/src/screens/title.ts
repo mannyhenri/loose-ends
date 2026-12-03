@@ -198,8 +198,8 @@ function drawSkyline(W: number, H: number, world: World, lit: number[]): HTMLCan
   const rest = bs.map((b) => b.id).filter((id) => !towers.includes(id));
 
   const bands: { base: number; scale: number; body: RGB; edge: RGB; win: number; ids: number[]; x0: number }[] = [
-    { base: 0.53, scale: 0.034, body: [38, 50, 70], edge: [54, 68, 90], win: 0.62, ids: rest.slice(0, 46), x0: 0.44 },
-    { base: 0.6, scale: 0.03, body: [26, 34, 50], edge: [40, 50, 68], win: 0.85, ids: rest.slice(46, 80), x0: 0.46 },
+    { base: 0.55, scale: 0.036, body: [38, 50, 70], edge: [54, 68, 90], win: 0.62, ids: rest.slice(0, 46), x0: 0.44 },
+    { base: 0.63, scale: 0.034, body: [26, 34, 50], edge: [40, 50, 68], win: 0.85, ids: rest.slice(46, 80), x0: 0.46 },
     { base: 0.7, scale: 0.034, body: [16, 20, 30], edge: [32, 38, 52], win: 1, ids: rest.slice(80, 98), x0: 0.47 },
   ];
 
@@ -229,7 +229,7 @@ function drawSkyline(W: number, H: number, world: World, lit: number[]): HTMLCan
       const b = bs[id]!;
       const r1 = hash01(seed, bi, i, 7);
       const bw = (0.028 + r1 * 0.04) * W * (bi === 2 ? 1.5 : 1);
-      const floors = b.floors + (bi === 0 ? 3 : 1) + Math.floor(hash01(seed, bi, i, 8) * 3);
+      const floors = b.floors + (bi === 0 ? 3 : 2) + Math.floor(hash01(seed, bi, i, 8) * (bi === 0 ? 4 : 3));
       const bh = floors * band.scale * H * (bi === 2 ? 1.1 : 1);
       const top = H * band.base - bh;
       drawBlock(ctx, x, top, bw, H - top, band, lit[id] ?? 0, seed * 31 + id + bi * 977, H, bi);
@@ -239,7 +239,7 @@ function drawSkyline(W: number, H: number, world: World, lit: number[]): HTMLCan
         const sw = bw * 0.12, sx = x + bw * (0.2 + hash01(seed, i, 10) * 0.5);
         ctx.fillRect(sx, top - H * 0.012, sw, H * 0.012);
       }
-      x += bw * (0.72 + hash01(seed, bi, i, 11) * 0.35);
+      x += bw * (0.6 + hash01(seed, bi, i, 11) * 0.3);
       i++;
     }
     if (bi === 1) drawViaduct(ctx, W, H, band);
@@ -483,25 +483,27 @@ function neonWord(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
   ctx.scale(0.74, 1);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  // unlit tube body
-  path();
-  ctx.strokeStyle = "rgb(70,22,24)";
-  ctx.lineWidth = tube * 1.25;
-  ctx.stroke();
+  // hollow letters bent from one tube, as in title.png: two parallel tubes round each stroke
+  const T = tube * 0.62;
+  const ring = (w: number, style: string) => {
+    path();
+    ctx.strokeStyle = style;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  };
   if (lit > 0) {
     ctx.shadowColor = rgb(c, 0.9 * lit);
-    for (const blur of [size * 0.35, size * 0.12]) {
+    for (const blur of [size * 0.35, size * 0.1]) {
       ctx.shadowBlur = blur;
-      path();
-      ctx.strokeStyle = rgb(c, lit);
-      ctx.lineWidth = tube;
-      ctx.stroke();
+      ring(T * 4.2, rgb(c, lit));
     }
     ctx.shadowBlur = 0;
-    path();
-    ctx.strokeStyle = `rgba(255,190,170,${0.9 * lit})`;
-    ctx.lineWidth = tube * 0.36;
-    ctx.stroke();
+    ring(T * 3.4, `rgba(255,200,180,${0.85 * lit})`);
+    ring(T * 2.6, rgb(c, lit));
+    ring(T * 1.8, "rgb(40,12,14)");
+  } else {
+    ring(T * 4.2, "rgb(70,22,24)");
+    ring(T * 1.8, "rgb(30,12,14)");
   }
   ctx.restore();
 }

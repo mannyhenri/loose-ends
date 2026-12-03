@@ -286,14 +286,29 @@ export function frontScreen(shell: Shell): Screen {
         g.addColorStop(1, rgb(c, 0));
         ctx.fillStyle = g;
         pathOf(ctx, [...L, ...R.reverse()]);
+        ctx.globalAlpha = 0.55;
         ctx.fill();
+        ctx.globalAlpha = 1;
+        // broken highlights across the ripples
+        let y = top[1];
+        let k = 0;
+        while (y < top[1] + len) {
+          const t = (y - top[1]) / len;
+          const step = Math.max(2, len * (0.02 + 0.05 * hash01(seed, k, 5)));
+          const half = (w / 2) * (1 - t * 0.5) * (0.5 + 0.9 * hash01(seed, k, Math.floor(time * 4)));
+          const wob = Math.sin(t * 11 + time * 2.5 + seed) * w * 0.15;
+          ctx.fillStyle = rgb(c, a * wet * 0.9 * Math.pow(1 - t, 1.5));
+          ctx.fillRect(top[0] - half + wob, y, half * 2, Math.max(1, step * 0.45));
+          y += step;
+          k++;
+        }
       };
       if (lit()) for (const l of lampS) if (l < camS + 20 && l > camS - 160) streak(l, KERB + 0.5, 4.8, PALETTE.amber, 0.38 * env.night, 0.7);
       for (const p of near) for (const wv of p.ex.walls[p.ex.door!.wall]!.windows) {
         if (wv.floor > 2 || !lightsOn(live.world, wv.room, live.sky())) continue;
         const s = wallS(p, wv.s);
         if (s < camS - 160 || s > camS + 20) continue;
-        streak(s - 1.5, KERB + 0.4, floorZ(wv.floor) + wv.sill + wv.h / 2, PALETTE.amberDeep, 0.2 * env.night, wv.w * 0.45);
+        streak(s - 1.5, KERB + 0.4, floorZ(wv.floor) + wv.sill + wv.h / 2, PALETTE.amber, 0.22 * env.night, wv.w * 0.4);
       }
       for (const p of far) if (p.ex.neon && neonOn(p)) streak((p.s0 + p.s1) / 2, KERB + ROAD - 0.5, 4, p.ex.neon.color, 0.35, 1.2);
       for (const p of near) if (p.ex.neon && neonOn(p)) streak(wallS(p, p.ex.neon.s), KERB + 0.6, 6, p.ex.neon.color, 0.55, 1.4);
@@ -475,6 +490,33 @@ export function frontScreen(shell: Shell): Screen {
           ctx.ellipse(c[0], c[1] - sc * 0.95, sc * 0.16, sc * 0.2, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillRect(c[0] - sc * 0.3, c[1] - sc * 0.75, sc * 0.6, sc * 0.9);
+        }
+      }
+      if (z0 < 2 && w > 1.6 && hash01(room, 8) < 0.6) {
+        // a table lamp on a sill inside, as in street.png's ground-floor bays
+        const lx = s + (hash01(room, 9) - 0.5) * w * 0.5;
+        const b0 = cam.project(P(lx, fd, z0 + 0.2)), b1 = cam.project(P(lx, fd, z0 + 0.75));
+        if (b0 && b1) {
+          const sc = cam.scaleAt(b0[2]);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const g = ctx.createRadialGradient(b1[0], b1[1], 0, b1[0], b1[1], sc * 0.9);
+          g.addColorStop(0, "rgba(255,230,170,0.9)");
+          g.addColorStop(1, "rgba(255,180,90,0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(b1[0] - sc, b1[1] - sc, sc * 2, sc * 2);
+          ctx.restore();
+          ctx.fillStyle = "rgb(255,226,160)";
+          ctx.beginPath();
+          ctx.moveTo(b1[0] - sc * 0.18, b1[1] + sc * 0.12);
+          ctx.lineTo(b1[0] + sc * 0.18, b1[1] + sc * 0.12);
+          ctx.lineTo(b1[0] + sc * 0.1, b1[1] - sc * 0.14);
+          ctx.lineTo(b1[0] - sc * 0.1, b1[1] - sc * 0.14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "rgba(70,36,16,0.9)";
+          ctx.fillRect(b0[0] - sc * 0.03, b1[1] + sc * 0.12, sc * 0.06, b0[1] - b1[1] - sc * 0.12);
+          ctx.fillRect(b0[0] - sc * 0.1, b0[1] - sc * 0.04, sc * 0.2, sc * 0.05);
         }
       }
       if (blinds) {
@@ -790,6 +832,38 @@ export function frontScreen(shell: Shell): Screen {
     }
   }
 
+  function drawGrate(ctx: CanvasRenderingContext2D, s: number, d: number, seed: number): void {
+    const q = cam.projectPoly([P(s - 0.6, d - 0.35, 0.01), P(s + 0.6, d - 0.35, 0.01), P(s + 0.6, d + 0.35, 0.01), P(s - 0.6, d + 0.35, 0.01)]);
+    if (!q) return;
+    ctx.fillStyle = "rgb(16,16,18)";
+    pathOf(ctx, q);
+    ctx.fill();
+    ctx.strokeStyle = rgb(mix([90, 84, 76], PALETTE.amber, lampLight(s, d) * 0.5), 0.8);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < 7; i++) {
+      const a = cam.project(P(s - 0.6 + i * 0.17, d - 0.33, 0.01)), b = cam.project(P(s - 0.6 + i * 0.17, d + 0.33, 0.01));
+      if (a && b) (ctx.moveTo(a[0], a[1]), ctx.lineTo(b[0], b[1]));
+    }
+    ctx.stroke();
+    // steam: soft puffs rising and drifting, lit where a lamp is near
+    const k = lampLight(s, d);
+    const col = mix([150, 156, 166], [255, 200, 150], k * 0.6);
+    ctx.save();
+    for (let i = 0; i < 9; i++) {
+      const age = (time * 0.35 + i / 9 + hash01(seed, i)) % 1;
+      const c = cam.project(P(s + age * 1.2 + Math.sin(time + i) * 0.2, d, age * 3.2));
+      if (!c) continue;
+      const r = cam.scaleAt(c[2]) * (0.3 + age * 0.9);
+      const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
+      g.addColorStop(0, rgb(col, 0.22 * (1 - age)));
+      g.addColorStop(1, rgb(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(c[0] - r, c[1] - r, 2 * r, 2 * r);
+    }
+    ctx.restore();
+  }
+
   function drawRain(ctx: CanvasRenderingContext2D): void {
     const rain = env.rain;
     if (rain <= 0) return;
@@ -900,6 +974,13 @@ export function frontScreen(shell: Shell): Screen {
       if (lampS.some((l) => Math.abs(l - s) < 2.8)) continue;
       const col = ([[22, 26, 34], [30, 30, 32], [44, 30, 30], [34, 44, 40]] as RGB[])[Math.floor(hash01(p.b.id, 79) * 4)]!;
       items.push({ depth: cam.depthOf(P(s, d, 0.5)), draw: () => drawCar(ctx, s, d, p.near ? -1 : 1, col, false) });
+    }
+    // a grate in the pavement here and there, breathing steam on a cold wet night
+    for (const p of near) {
+      if (hash01(p.b.id, 81) > 0.35) continue;
+      const gs = p.s0 + (p.s1 - p.s0) * (0.25 + 0.5 * hash01(p.b.id, 82));
+      if (gs < camS - 120 || gs > camS + 20) continue;
+      items.push({ depth: cam.depthOf(P(gs, 2.4, 0)) + 0.5, draw: () => drawGrate(ctx, gs, 2.4, p.b.id) });
     }
     for (const q of passers()) {
       const person = live.world.pop.people[q.id]!;
