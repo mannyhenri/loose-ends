@@ -74,6 +74,8 @@ export function streetScreen(shell: Shell): Screen {
   let anchor: [number, number] = [0, 0];
   let focusPt: [number, number] | null = null;
   let camZ = 14;
+  let roofUnder: Exterior | null = null; // the building the camera stands on
+  let windowOf: Exterior | null = null; // or the one it looks out of (not drawn)
   let heading: [number, number] = [1, 0];
   let hover: { x: number; y: number } = { x: -1, y: -1 };
   let figureHits: { p: number; x0: number; y0: number; x1: number; y1: number; depth: number }[] = [];
@@ -166,7 +168,7 @@ export function streetScreen(shell: Shell): Screen {
     viewBuilding(startB, true);
     follow = null;
     litTick = -1;
-    camZ = 7;
+    camZ = 10;
   }
   setup();
 
@@ -331,12 +333,20 @@ export function streetScreen(shell: Shell): Screen {
       const side = Math.abs((cx - anchor[0]) * n[0] + (cy - anchor[1]) * n[1]);
       if (ahead > -10 && ahead < 80 && side < 45) (hsum += ex.height), hn++;
     }
-    // eye at a second-floor window over the far pavement: below most rooflines, so the
-    // right-hand façades fill the frame and the street runs away to the upper left
-    const wantZ = Math.max(6, Math.min(9, (hn ? hsum / hn : 10) * 0.45 + 2.5));
-    camZ += (wantZ - camZ) * 0.05;
-    const eye: V3 = [anchor[0] - n[0] * 5.6 - heading[0] * 4, anchor[1] - n[1] * 5.6 - heading[1] * 4, camZ];
-    const tgt: V3 = [anchor[0] + heading[0] * 36 + n[0] * 9, anchor[1] + heading[1] * 36 + n[1] * 9, camZ * 0.45];
+    // as in street.png: standing on the roof of the building across the street, at its
+    // front parapet, looking down the street with the façades opposite filling the right
+    const behind: [number, number] = [anchor[0] - n[0] * 9 - heading[0] * 3, anchor[1] - n[1] * 9 - heading[1] * 3];
+    const own = exteriors.find((ex) => behind[0] >= ex.b.x0 && behind[0] <= ex.b.x1 && behind[1] >= ex.b.y0 && behind[1] <= ex.b.y1);
+    // a low building: stand on its roof; a tall one: look out of a third-floor window
+    const onRoof = !!own && own.height + 1.7 <= 16;
+    roofUnder = onRoof ? own! : null;
+    windowOf = !onRoof && own ? own : null;
+    const wantZ = onRoof ? Math.max(8, own!.height + 1.7) : 11;
+    const lateral = onRoof ? 8.2 : 6.4;
+    camZ += (wantZ - camZ) * 0.08;
+    if (Math.abs(camZ - wantZ) > 6) camZ = wantZ;
+    const eye: V3 = [anchor[0] - n[0] * lateral - heading[0] * 3, anchor[1] - n[1] * lateral - heading[1] * 3, camZ];
+    const tgt: V3 = [anchor[0] + heading[0] * 34 + n[0] * 5, anchor[1] + heading[1] * 34 + n[1] * 5, 1.5];
     cam.lookAt(eye, tgt, W, H, 58);
   }
 
@@ -1830,6 +1840,7 @@ export function streetScreen(shell: Shell): Screen {
 
       const items: Drawable[] = [];
       for (const ex of exteriors) {
+        if (ex === windowOf && follow === null) continue;
         const c: V3 = [(ex.b.x0 + ex.b.x1) / 2, (ex.b.y0 + ex.b.y1) / 2, ex.height / 2];
         const depth = cam.depthOf(c);
         const r = Math.hypot(ex.b.x1 - ex.b.x0, ex.b.y1 - ex.b.y0) / 2;

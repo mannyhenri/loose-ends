@@ -130,8 +130,9 @@ all drawn by code in Canvas 2D from the live simulation:
   sun-cast shadows, rain, fog, wet ground with reflections and ripples, steam grates.
   Every figure, car and tram is a resident on their real route; coats, hats, height and
   build come from their description, umbrellas from the sim. Click a person or building
-  for what the sim knows; N follows someone out on foot. The camera stands at a
-  second-floor window over the far pavement and looks down the street with one row of
+  for what the sim knows; N follows someone out on foot. As in street.png the camera
+  stands on the roof of the real building across the street (or, if that building is too
+  tall, at one of its third-floor windows) and looks down the street with one row of
   façades filling the frame; it opens on the tallest, liveliest frontage with people
   passing, ↑/↓ jump to each street's best frontage, Tab turns round onto the same row.
   Lamps, lit windows and neon wash the walls at night.
