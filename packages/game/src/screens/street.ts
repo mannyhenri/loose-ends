@@ -66,6 +66,7 @@ export function streetScreen(shell: Shell): Screen {
   let streetIdx = 0;
   let along = 0;
   let dirSign = 1;
+  let lookSide = 1; // which side of the street the camera faces: 1 right, -1 left
   let follow: number | null = null;
   let selected: number | null = null;
   let selectedBuilding: number | null = null;
@@ -92,8 +93,8 @@ export function streetScreen(shell: Shell): Screen {
     for (const b of live.world.pop.businesses) if (!bizByBuilding.has(b.building) || ["bar", "club", "hotel", "diner"].includes(b.kind)) bizByBuilding.set(b.building, b.name);
     exteriors = city.buildings.map((b) => buildExterior(city, b, roomsBy.get(b.id) ?? [], bizByBuilding.get(b.id) ?? b.name ?? null));
 
-    // straight streets: group edges by street id
-    const byStreet = new Map<number, StreetLine>();
+    // straight streets: group edges by street id and line (a street with a jog is two lines)
+    const byStreet = new Map<string, StreetLine>();
     for (const e of city.edges) {
       const a = city.nodes[e.a]!, b = city.nodes[e.b]!;
       const horizontal = Math.abs(a.y - b.y) < 1e-6;
@@ -101,13 +102,17 @@ export function streetScreen(shell: Shell): Screen {
       if (!horizontal && !vertical) continue;
       const lo = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
       const hi = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
-      const s = byStreet.get(e.street);
-      if (s && s.horizontal === horizontal) {
+      const c = horizontal ? a.y : a.x;
+      const key = `${e.street}:${horizontal ? "h" : "v"}:${c}`;
+      const s = byStreet.get(key);
+      if (s) {
         s.min = Math.min(s.min, lo);
         s.max = Math.max(s.max, hi);
-      } else if (!s) byStreet.set(e.street, { id: e.street, horizontal, c: horizontal ? a.y : a.x, min: lo, max: hi, name: city.streets[e.street]!.name });
+      } else byStreet.set(key, { id: e.street, horizontal, c, min: lo, max: hi, name: city.streets[e.street]!.name });
     }
     streets = [...byStreet.values()].filter((s) => s.max - s.min >= 140);
+    // only streets with something to look at: at least two buildings front them
+    streets = streets.filter((st) => city.buildings.filter((b) => streets[lineOf(city.edges[b.frontEdge]!)] === st).length >= 2);
 
     lamps = [];
     grates = [];
@@ -136,26 +141,69 @@ export function streetScreen(shell: Shell): Screen {
     if (!startB) {
       const score = new Map<number, number>();
       for (const b of city.buildings) {
-        const w = b.kind === "bar" || b.kind === "club" ? 3 : b.kind === "hotel" ? 4 : b.kind === "diner" ? 1 : 0;
-        score.set(b.frontEdge, (score.get(b.frontEdge) ?? 0) + w + b.floors * 0.15);
+        // a lively frontage of tall buildings: neon businesses and storeys both count
+        const w = b.kind === "bar" || b.kind === "club" ? 3 : b.kind === "hotel" ? 6 : b.kind === "diner" ? 1.5 : 0;
+        score.set(b.frontEdge, (score.get(b.frontEdge) ?? 0) + w + Math.max(0, b.floors - 2) * 1.6);
+      }
+      // and the streets people are walking along right now
+      const passing = new Map<number, number>();
+      for (const trip of live.trips.values()) {
+        if (trip.mode !== "walk") continue;
+        for (const st of streets) {
+          const on = trip.pts.some(([x, y]) => (st.horizontal ? Math.abs(y - st.c) < 1 && x >= st.min && x <= st.max : Math.abs(x - st.c) < 1 && y >= st.min && y <= st.max));
+          if (on) passing.set(streets.indexOf(st), (passing.get(streets.indexOf(st)) ?? 0) + 1);
+        }
       }
       let best = 0, bestScore = -1;
-      for (const [edge, sc] of score) if (sc > bestScore && streets.some((s) => s.id === city.edges[edge]!.street)) (bestScore = sc, (best = edge));
+      for (const [edge, sc0] of score) {
+        const li = lineOf(city.edges[edge]!);
+        if (li < 0) continue;
+        const sc = sc0 + 1.5 * (passing.get(li) ?? 0);
+        if (sc > bestScore) (bestScore = sc, (best = edge));
+      }
       startB = city.buildings.find((b) => b.frontEdge === best) ?? city.buildings[0]!;
     }
-    const e = city.edges[startB.frontEdge]!;
-    streetIdx = Math.max(0, streets.findIndex((s) => s.id === e.street));
-    const s = streets[streetIdx]!;
-    // look at the building from across the street: it stands on the camera's far side
-    const bx = (startB.x0 + startB.x1) / 2, by = (startB.y0 + startB.y1) / 2;
-    dirSign = s.horizontal ? (by >= s.c ? 1 : -1) : (bx >= s.c ? -1 : 1);
-    along = (s.horizontal ? bx : by) - 34 * dirSign;
-    heading = s.horizontal ? [dirSign, 0] : [0, dirSign];
-    anchor = s.horizontal ? [along, s.c] : [s.c, along];
+    viewBuilding(startB, true);
     follow = null;
     litTick = -1;
+    camZ = 7;
   }
   setup();
+
+  /** Index of the straight street line an edge lies on, or -1. */
+  function lineOf(e: { a: number; b: number; street: number }): number {
+    const a = city.nodes[e.a]!, b = city.nodes[e.b]!;
+    const horizontal = Math.abs(a.y - b.y) < 1e-6;
+    const c = horizontal ? a.y : a.x;
+    return streets.findIndex((s) => s.id === e.street && s.horizontal === horizontal && Math.abs(s.c - c) < 1e-6);
+  }
+
+  /** Stand across the street from a building, looking along the street with it on the right. */
+  function viewBuilding(b: Building, snap: boolean): void {
+    const idx = lineOf(city.edges[b.frontEdge]!);
+    if (idx < 0) return;
+    streetIdx = idx;
+    const s = streets[idx]!;
+    const bx = (b.x0 + b.x1) / 2, by = (b.y0 + b.y1) / 2;
+    dirSign = s.horizontal ? (by >= s.c ? 1 : -1) : (bx >= s.c ? -1 : 1);
+    lookSide = 1;
+    along = (s.horizontal ? bx : by) - 34 * dirSign;
+    if (snap) {
+      heading = s.horizontal ? [dirSign, 0] : [0, dirSign];
+      anchor = s.horizontal ? [along, s.c] : [s.c, along];
+    }
+  }
+
+  /** The tallest, liveliest building fronting a street. */
+  function bestOn(st: StreetLine): Building | undefined {
+    let best: Building | undefined, bestScore = -1;
+    for (const b of city.buildings) {
+      if (streets[lineOf(city.edges[b.frontEdge]!)] !== st) continue;
+      const sc = b.floors + (["bar", "club", "hotel", "diner"].includes(b.kind) ? 2 : 0);
+      if (sc > bestScore) (bestScore = sc, (best = b));
+    }
+    return best;
+  }
 
   // ---- simulation lookups ---------------------------------------------------
 
@@ -234,7 +282,10 @@ export function streetScreen(shell: Shell): Screen {
       else col = add(col, [0, 6, 18], 0.6 * day);
     } else k *= 0.9 + up * 0.15;
     const lit = scale(col, k);
-    const night = mix(lit, scale([34, 42, 60], 0.55 + 0.45 * (c[0] + c[1] + c[2]) / 240), env.night * 0.55);
+    // at night surfaces settle toward a readable slate blue, keeping their relative tone
+    // ground stays darker than walls so lamp pools and reflections carry the street
+    const nightCol = scale([42, 50, 68], (0.7 + 0.45 * (c[0] + c[1] + c[2]) / 240) * (normal ? 1 : 0.62));
+    const night = mix(lit, nightCol, env.night * 0.72);
     return mix(night, env.haze, hazeF(depth));
   }
   const lightA = (depth: number) => Math.max(0, 1 - hazeF(depth) * 0.85);
@@ -247,9 +298,7 @@ export function streetScreen(shell: Shell): Screen {
       const st = live.travelState(follow);
       if (st) {
         const dom: [number, number] = Math.abs(st.dx) > Math.abs(st.dy) ? [Math.sign(st.dx), 0] : [0, Math.sign(st.dy)];
-        heading = [heading[0] + (dom[0] - heading[0]) * 0.06, heading[1] + (dom[1] - heading[1]) * 0.06];
-        const hl = Math.hypot(heading[0], heading[1]) || 1;
-        heading = [heading[0] / hl, heading[1] / hl];
+        heading = turnToward(heading, dom, 0.06);
         const target: [number, number] = [st.x - heading[0] * 26, st.y - heading[1] * 26];
         anchor = [anchor[0] + (target[0] - anchor[0]) * 0.08, anchor[1] + (target[1] - anchor[1]) * 0.08];
       }
@@ -258,12 +307,10 @@ export function streetScreen(shell: Shell): Screen {
       const target: [number, number] = s.horizontal ? [along, s.c] : [s.c, along];
       const hd: [number, number] = s.horizontal ? [dirSign, 0] : [0, dirSign];
       anchor = [anchor[0] + (target[0] - anchor[0]) * 0.15, anchor[1] + (target[1] - anchor[1]) * 0.15];
-      heading = [heading[0] + (hd[0] - heading[0]) * 0.15, heading[1] + (hd[1] - heading[1]) * 0.15];
-      const hl = Math.hypot(heading[0], heading[1]) || 1;
-      heading = [heading[0] / hl, heading[1] / hl];
+      heading = turnToward(heading, hd, 0.15);
     }
-    // from above the left-hand roofs, looking down the street (street.png)
-    const n: [number, number] = [-heading[1], heading[0]];
+    // looking down the street with one row of façades filling that side (street.png)
+    const n: [number, number] = [-heading[1] * lookSide, heading[0] * lookSide];
     if (follow !== null) {
       const st = live.travelState(follow);
       if (st) {
@@ -284,11 +331,13 @@ export function streetScreen(shell: Shell): Screen {
       const side = Math.abs((cx - anchor[0]) * n[0] + (cy - anchor[1]) * n[1]);
       if (ahead > -10 && ahead < 80 && side < 45) (hsum += ex.height), hn++;
     }
-    const wantZ = Math.max(8.5, Math.min(17, (hn ? hsum / hn : 12) * 0.75 + 5));
+    // eye at a second-floor window over the far pavement: below most rooflines, so the
+    // right-hand façades fill the frame and the street runs away to the upper left
+    const wantZ = Math.max(6, Math.min(9, (hn ? hsum / hn : 10) * 0.45 + 2.5));
     camZ += (wantZ - camZ) * 0.05;
-    const eye: V3 = [anchor[0] - n[0] * 5 - heading[0] * 6, anchor[1] - n[1] * 5 - heading[1] * 6, camZ];
-    const tgt: V3 = [anchor[0] + heading[0] * 52 + n[0] * 13, anchor[1] + heading[1] * 52 + n[1] * 13, 2.5];
-    cam.lookAt(eye, tgt, W, H, 50);
+    const eye: V3 = [anchor[0] - n[0] * 5.6 - heading[0] * 4, anchor[1] - n[1] * 5.6 - heading[1] * 4, camZ];
+    const tgt: V3 = [anchor[0] + heading[0] * 36 + n[0] * 9, anchor[1] + heading[1] * 36 + n[1] * 9, camZ * 0.45];
+    cam.lookAt(eye, tgt, W, H, 58);
   }
 
   // ---- ground ------------------------------------------------------------------------
@@ -604,18 +653,43 @@ export function streetScreen(shell: Shell): Screen {
       const p = quad(ctx, wallQuad(w, 0, len, 0, h, 0), rgb(base));
       if (!p) continue;
       if (w.front) buildingHits.push({ id: b.id, poly: p, depth: wd });
-      // plinth and ground floor band
+      // masonry courses on near walls
+      const scNear = cam.scaleAt(wd);
+      if (scNear > 6) {
+        ctx.strokeStyle = rgb(scale(base, 0.8), Math.min(0.5, (scNear - 6) / 20));
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const step = ex.b.kind === "warehouse" || ex.b.kind === "factory" ? 0.3 : 0.55;
+        for (let z = 0.7 + step; z < h - 0.8; z += step) {
+          const a = cam.project([w.a[0], w.a[1], z]), c = cam.project([w.b[0], w.b[1], z]);
+          if (a && c) (ctx.moveTo(a[0], a[1]), ctx.lineTo(c[0], c[1]));
+        }
+        ctx.stroke();
+      }
+      // wet darkening at the foot of the wall, then the plinth
+      if (env.wet > 0.1) quad(ctx, wallQuad(w, 0, len, 0, 1.6, 0.01), rgb([10, 12, 18], 0.25 * env.wet));
       quad(ctx, wallQuad(w, 0, len, 0, 0.7), rgb(scale(base, 0.72)));
       if (b.floors > 1) quad(ctx, wallQuad(w, 0, len, GROUND_FLOOR - 0.35, GROUND_FLOOR, 0.05), rgb(surface(ex.trim, w.normal, wd)));
       // string courses between upper floors on the front
       if (w.front && b.floors > 2) {
         for (let f = 2; f < b.floors; f++) quad(ctx, wallQuad(w, 0, len, floorZ(f) - 0.14, floorZ(f), 0.03), rgb(scale(base, 0.86)));
       }
-      // windows
       const scaleNear = cam.scaleAt(wd);
+      // pilasters between the window bays of taller fronts
+      if (w.front && b.floors >= 3 && scaleNear > 2) {
+        const upper = w.windows.filter((x) => x.floor === 1).map((x) => x.s).sort((x, y) => x - y);
+        const pil = rgb(surface(scale(ex.base, 1.12), w.normal, wd));
+        for (let k = 1; k < upper.length; k++) {
+          const m = (upper[k - 1]! + upper[k]!) / 2;
+          quad(ctx, wallQuad(w, m - 0.22, m + 0.22, GROUND_FLOOR, h - 0.75, 0.08), pil);
+        }
+      }
+      // windows
       for (const s of w.windows) drawWindow(ctx, ex, w, s, wd, scaleNear);
       // door
       if (ex.door && ex.door.wall === i) drawDoor(ctx, ex, w, wd);
+      // light thrown onto the wall by street lamps, lit windows and neon
+      if (env.night > 0.12 && wd < env.fogDist * 2.2) washWall(ctx, ex, w, p, len, wd);
       // cornice
       if (ex.cornice) {
         quad(ctx, wallQuad(w, -0.3, len + 0.3, h - 0.75, h - 0.45, 0.35), rgb(surface(scale(ex.trim, 1.25), w.normal, wd)));
@@ -667,8 +741,10 @@ export function streetScreen(shell: Shell): Screen {
         ctx.closePath();
         ctx.stroke();
       }
-      for (const [x, y] of ex.vents) box(ctx, x, y, h, 1.8, 1.4, 1.1, [1, 0], scale(ex.base, 0.6), depth);
-      for (const [x, y] of ex.chimneys) cylinder(ctx, x, y, h, 0.38, 1.9, scale(ex.trim, 0.8), depth);
+      // roof clutter right under the camera reads as floating shapes: leave it out
+      const far = (x: number, y: number) => cam.depthOf([x, y, h]) > 12;
+      for (const [x, y] of ex.vents) if (far(x, y)) box(ctx, x, y, h, 1.8, 1.4, 1.1, [1, 0], scale(ex.base, 0.6), depth);
+      for (const [x, y] of ex.chimneys) if (far(x, y)) cylinder(ctx, x, y, h, 0.38, 1.9, scale(ex.trim, 0.8), depth);
       if (ex.waterTower) waterTower(ctx, (b.x0 + b.x1) / 2 + (b.x1 - b.x0) * 0.18, (b.y0 + b.y1) / 2, h, depth);
     }
     // awning and neon go last, they stand off the wall
@@ -676,8 +752,59 @@ export function streetScreen(shell: Shell): Screen {
     if (ex.neon) drawNeon(ctx, ex, depth);
   }
 
+  function washWall(ctx: CanvasRenderingContext2D, ex: Exterior, w: Wall, poly: [number, number][], len: number, wd: number): void {
+    const tx = (w.b[0] - w.a[0]) / len, ty = (w.b[1] - w.a[1]) / len;
+    const glows: { s: number; z: number; r: number; col: RGB; a: number }[] = [];
+    if (env.lamps) {
+      for (const l of lamps) {
+        const dx = l.x + l.ox * 1.3 - w.a[0], dy = l.y + l.oy * 1.3 - w.a[1];
+        const off = dx * w.normal[0] + dy * w.normal[1];
+        if (off < 0 || off > 7) continue;
+        const s = dx * tx + dy * ty;
+        if (s < -8 || s > len + 8) continue;
+        glows.push({ s, z: 3.4, r: 8.5 - off * 0.6, col: PALETTE.lampGlow, a: 0.36 - off * 0.03 });
+      }
+    }
+    for (const x of w.windows) {
+      if (!windowLit(ex, x)) continue;
+      glows.push({ s: x.s, z: floorZ(x.floor) + x.sill + x.h * 0.45, r: x.w * 1.1 + (x.shop ? 1.6 : 0.7), col: PALETTE.amber, a: x.shop ? 0.3 : 0.13 });
+    }
+    if (ex.neon && ex.neon.wall === ex.walls.indexOf(w) && neonLit(ex)) glows.push({ s: ex.neon.s, z: GROUND_FLOOR + 1.2, r: 6.5, col: ex.neon.color, a: 0.4 });
+    if (!glows.length) return;
+    // close walls get less: the camera is past the brightest part of the pool
+    const la = lightA(wd) * Math.min(1, env.night * 1.4);
+    ctx.save();
+    ctx.beginPath();
+    poly.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.clip();
+    ctx.globalCompositeOperation = "lighter";
+    for (const g of glows) {
+      const q = wallPoint(w, g.s);
+      const c = cam.project([q[0] + w.normal[0] * 0.05, q[1] + w.normal[1] * 0.05, g.z]);
+      if (!c) continue;
+      const r = g.r * cam.scaleAt(c[2]);
+      if (r < 1.5) continue;
+      // glows right beside the camera (whose lamps are out of shot) fade away
+      const k = la * Math.max(0, Math.min(1, (c[2] - 5) / 14));
+      if (k <= 0) continue;
+      const grd = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
+      grd.addColorStop(0, rgb(g.col, g.a * k));
+      grd.addColorStop(0.45, rgb(g.col, g.a * k * 0.35));
+      grd.addColorStop(1, rgb(g.col, 0));
+      ctx.fillStyle = grd;
+      ctx.fillRect(c[0] - r, c[1] - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
   function drawWindow(ctx: CanvasRenderingContext2D, ex: Exterior, w: Wall, s: WindowSlot, wd: number, sc: number): void {
     const z0 = floorZ(s.floor) + s.sill, z1 = z0 + s.h;
+    // stone surround, a shade lighter than the wall
+    if (!s.shop && sc > 1.5) {
+      const sur = s.arched ? archPts(w, { ...s, w: s.w + 0.3 }, z0 - 0.05, z1 + 0.15) : wallQuad(w, s.s - s.w / 2 - 0.15, s.s + s.w / 2 + 0.15, z0 - 0.05, z1 + 0.2, 0.025);
+      quad(ctx, sur, rgb(surface(scale(ex.trim, 1.55), w.normal, wd)));
+    }
     const pts = s.arched ? archPts(w, s, z0, z1) : wallQuad(w, s.s - s.w / 2, s.s + s.w / 2, z0, z1, 0.03);
     const p = cam.projectPoly(pts);
     if (!p) return;
@@ -757,10 +884,22 @@ export function streetScreen(shell: Shell): Screen {
         ctx.restore();
       }
     } else {
-      // dark glass picks up the sky
-      const glass = mix(surface([40, 46, 58], w.normal, wd), env.skyHorizon, 0.18 + 0.25 * (1 - env.night));
-      ctx.fillStyle = rgb(glass);
+      // dark glass picks up the sky at the top and the street's glow below
+      const glass = mix(surface([34, 40, 52], w.normal, wd), env.skyHorizon, 0.14 + 0.25 * (1 - env.night));
+      const top = cam.project([...wallPoint(w, s.s), z1] as V3), bot = cam.project([...wallPoint(w, s.s), z0] as V3);
+      if (top && bot) {
+        const g = ctx.createLinearGradient(top[0], top[1], bot[0], bot[1]);
+        g.addColorStop(0, rgb(mix(glass, env.skyHorizon, 0.3)));
+        g.addColorStop(0.5, rgb(scale(glass, 0.75)));
+        g.addColorStop(1, rgb(scale(glass, 0.55)));
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = rgb(glass);
       fillPoly(ctx, inner);
+      // a drawn curtain in some dark windows
+      if (sc > 6 && hash01(s.room, s.s | 0, 17) < 0.35) {
+        const side = hash01(s.room, 18) < 0.5 ? -1 : 1;
+        quad(ctx, wallQuad(w, s.s + side * s.w * 0.5 - (side > 0 ? 0.32 : 0), s.s + side * s.w * 0.5 + (side < 0 ? 0.32 : 0) - (side > 0 ? 0.1 : -0.1), z0 + 0.1, z1 - 0.1, 0.035), rgb(surface([62, 48, 46], w.normal, wd)));
+      }
     }
     // glazing bars
     if (sc > 5 && !s.shop) {
@@ -838,6 +977,8 @@ export function streetScreen(shell: Shell): Screen {
     const w = ex.walls[n.wall]!;
     const lit = neonLit(ex) ? lightA(depth) : 0;
     const p = wallPoint(w, n.s);
+    // a sign right beside the camera would fill the screen: leave it out of shot
+    if (cam.depthOf([p[0], p[1], GROUND_FLOOR]) < 9) return;
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     const t: [number, number] = [(w.b[0] - w.a[0]) / len, (w.b[1] - w.a[1]) / len];
     if (n.blade) {
@@ -1733,7 +1874,7 @@ export function streetScreen(shell: Shell): Screen {
       drawSteam(ctx);
       // fog veil, thicker toward the horizon
       if (env.weather.fog > 0 || env.weather.rain > 0) {
-        const a = Math.min(0.5, env.weather.fog / 160 + env.weather.rain / 1500);
+        const a = Math.min(0.45, env.weather.fog / 170 + env.weather.rain / 3200);
         const g = ctx.createLinearGradient(0, 0, 0, H);
         g.addColorStop(0, rgb(env.haze, a));
         g.addColorStop(0.55, rgb(env.haze, a * 0.6));
@@ -1776,11 +1917,13 @@ export function streetScreen(shell: Shell): Screen {
           const step = e.key === "ArrowUp" ? 1 : -1;
           streetIdx = (streetIdx + step + streets.length) % streets.length;
           const ns = streets[streetIdx]!;
-          along = ns.horizontal === s.horizontal ? along : (ns.min + ns.max) / 2;
+          const b = bestOn(ns);
+          if (b) viewBuilding(b, false);
+          else along = (ns.min + ns.max) / 2;
           follow = null;
           break;
         }
-        case "Tab": e.preventDefault(); dirSign = -dirSign; along += 70 * -dirSign; break;
+        case "Tab": e.preventDefault(); dirSign = -dirSign; lookSide = -lookSide; along += 70 * -dirSign; break;
         case "Escape": follow = null; selected = null; selectedBuilding = null; break;
         case "f": if (selected !== null) follow = selected; break;
         case "n": {
@@ -1834,4 +1977,13 @@ function pointIn(x: number, y: number, poly: [number, number][]): boolean {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+/** Ease a unit direction toward another; when they point opposite ways, swing round through the side. */
+function turnToward(h: [number, number], to: [number, number], k: number): [number, number] {
+  let goal = to;
+  if (h[0] * to[0] + h[1] * to[1] < -0.95) goal = [-h[1], h[0]];
+  const x = h[0] + (goal[0] - h[0]) * k, y = h[1] + (goal[1] - h[1]) * k;
+  const l = Math.hypot(x, y) || 1;
+  return [x / l, y / l];
 }

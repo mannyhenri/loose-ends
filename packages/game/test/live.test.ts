@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildingDoorPoint, createWorld, TICKS_PER_HOUR } from "@loose-ends/sim";
+import { buildingDoorPoint, createWorld, dayOf, sunElevation, TICK_MINUTES, TICKS_PER_HOUR } from "@loose-ends/sim";
 import { LiveCity } from "../src/live";
 import { buildExterior } from "../src/screens/street-build";
 
@@ -17,10 +17,21 @@ describe("live city", () => {
     expect(live.world.hash()).toBe(ref.hash());
   });
 
-  it("opens on the first rainy evening when no time is given, by running the world forward", () => {
-    const live = new LiveCity(1);
-    expect(live.weather().rain).toBeGreaterThan(0);
-    expect(live.tick % 288).toBeGreaterThanOrEqual(21 * TICKS_PER_HOUR - 1);
+  it("opens on the first rainy evening once it is dark, by running the world forward", () => {
+    for (const seed of [1, 2, 3]) {
+      const live = new LiveCity(seed);
+      expect(live.weather().rain).toBeGreaterThan(0);
+      expect(live.tick % 288).toBeGreaterThanOrEqual(18 * TICKS_PER_HOUR);
+      expect(live.tick % 288).toBeLessThanOrEqual(22 * TICKS_PER_HOUR);
+      expect(live.sunElevation()).toBeLessThanOrEqual(-6);
+      expect(live.world.weather.lampsOn()).toBe(true);
+      // nothing earlier that fortnight qualified
+      for (let t = 0; t < live.tick; t++) {
+        const h = t % 288;
+        if (h < 18 * TICKS_PER_HOUR || h > 22 * TICKS_PER_HOUR) continue;
+        expect(sunElevation(dayOf(t), h * TICK_MINUTES) <= -6 && live.world.weather.at(t).rain > 0).toBe(false);
+      }
+    }
   });
 
   it("places every traveller on their real route, between departure and arrival", () => {

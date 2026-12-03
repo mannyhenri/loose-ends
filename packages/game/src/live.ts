@@ -35,18 +35,10 @@ export class LiveCity {
 
   constructor(readonly seed: number, startTick?: number) {
     this.world = createWorld(seed);
-    // open on the first rainy evening of the first fortnight (the mood of the references);
+    // open on the first rainy evening of the first fortnight, as soon as it is properly
+    // dark (the mood of the references, while people are still heading home or out);
     // the world simply runs forward to that moment, nothing is staged
-    if (startTick === undefined) {
-      startTick = 21 * TICKS_PER_HOUR;
-      for (let d = 0; d < 14; d++) {
-        const t = d * 288 + 21 * TICKS_PER_HOUR;
-        if (this.world.weather.at(t).rain > 0) {
-          startTick = t;
-          break;
-        }
-      }
-    }
+    if (startTick === undefined) startTick = firstRainyDusk(this.world);
     this.world.runUntil(startTick);
     this.time = startTick;
     this.consume();
@@ -148,4 +140,15 @@ export class LiveCity {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, dx: (b[0] - a[0]) / len, dy: (b[1] - a[1]) / len, walked: d, trip };
   }
+}
+
+/** The first tick of the first fortnight between 18:00 and 22:00 that is dark (sun 6° or more below the horizon) and raining; else 21:00 on day 0. */
+export function firstRainyDusk(world: World): number {
+  for (let d = 0; d < 14; d++) {
+    for (let t = d * 288 + 18 * TICKS_PER_HOUR; t <= d * 288 + 22 * TICKS_PER_HOUR; t++) {
+      if (sunElevation(dayOf(t), (t % 288) * TICK_MINUTES) > -6) continue;
+      if (world.weather.at(t).rain > 0) return t;
+    }
+  }
+  return 21 * TICKS_PER_HOUR;
 }

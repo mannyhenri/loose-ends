@@ -116,7 +116,8 @@ episodes. Seed 3: optional outings 9–20h fall from 50.8/h dry to 17.7/h in hea
 
 ### Viewing progress in the browser
 `npm run dev` opens the game at http://localhost:4747 (`?seed=N` picks the city, `?t=TICK`
-the start time; by default it opens on the first rainy evening of the forecast). Screens,
+the start time; by default it opens on the first rainy evening of the forecast, as soon as
+it is dark — 18:25 on Wednesday for seed 1). Screens,
 all drawn by code in Canvas 2D from the live simulation:
 - `#title` — neon LOOSE ENDS over the seed's own skyline; windows lit from `lightsOn`.
 - `#map` — the travel map: real streets, river, bridges, trams, rail, landmarks, pins,
@@ -129,7 +130,11 @@ all drawn by code in Canvas 2D from the live simulation:
   sun-cast shadows, rain, fog, wet ground with reflections and ripples, steam grates.
   Every figure, car and tram is a resident on their real route; coats, hats, height and
   build come from their description, umbrellas from the sim. Click a person or building
-  for what the sim knows; N follows someone out on foot.
+  for what the sim knows; N follows someone out on foot. The camera stands at a
+  second-floor window over the far pavement and looks down the street with one row of
+  façades filling the frame; it opens on the tallest, liveliest frontage with people
+  passing, ↑/↓ jump to each street's best frontage, Tab turns round onto the same row.
+  Lamps, lit windows and neon wash the walls at night.
 - `/viewer.html` — the plain dot-map debug viewer.
 Screenshots: docs/progress/screen-*.jpg. This pulls early versions of steps 18–25 (style,
 camera, lighting, rain, figures) forward in Canvas 2D so steps 0–5 can be seen; the
