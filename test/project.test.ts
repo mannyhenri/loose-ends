@@ -27,6 +27,16 @@ describe("project setup (step 0)", () => {
     expect(design).toMatch(/3 or 4/);
   });
 
+  it("has a browser viewer that `npm run dev` serves", () => {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    expect(pkg.scripts.dev).toMatch(/vite packages\/app/);
+    const html = readFileSync(join(root, "packages/app/index.html"), "utf8");
+    expect(html).toContain("<canvas");
+    expect(html).toContain("/src/main.ts");
+    expect(readFileSync(join(root, "packages/app/src/main.ts"), "utf8")).toContain("startDevViewer");
+    expect(readFileSync(join(root, "CLAUDE.md"), "utf8")).toContain("npm run dev");
+  });
+
   it("has the three reference images", () => {
     for (const img of ["street.png", "interview.png", "board.png"]) {
       const buf = readFileSync(join(root, "docs", "design", img));

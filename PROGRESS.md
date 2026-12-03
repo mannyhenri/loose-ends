@@ -113,3 +113,12 @@ Measured over 40 seeds × 60 days: 19.6% rainy hours (3.0% heavy), 2.4% fog, 29.
 episodes. Seed 3: optional outings 9–20h fall from 50.8/h dry to 17.7/h in heavy rain;
 3383 of 3383 umbrella owners walking in rain carried one. 60 days still ~1.1 s.
 
+
+### Viewing progress in the browser
+`npm run dev` opens a live viewer at http://localhost:4747 (`?seed=N` for another city).
+It runs the real simulation in the page: the city map, every resident as a dot (walking,
+tram, car, or coloured by activity indoors), day and night from the sun model, street
+lamps, lit windows, rain and fog, a clock, speed controls (5 min/s to 4 h/s), and panels
+for a clicked resident (job, home, where they are now, recent events) or a clicked
+building (who is inside). From now on every step adds its new behaviour to the viewer.
+World hashes unchanged (seed 1, 60 days: de9a79fa9c48c2ce).

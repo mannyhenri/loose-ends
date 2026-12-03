@@ -26,6 +26,9 @@ The step-by-step plan is in `docs/Loose_Ends_Build_Guide.docx`; progress is in
 - Report only numbers that were measured, including the true rejection rate of cases.
 - No internet; use only packages the package mirror has. If a package is missing, write
   the part yourself.
+- Every step must be viewable and testable in the browser. Run `npm run dev`
+  (http://localhost:4747) and extend the viewer so the step's new behaviour can be seen
+  and tried there; check it with a screenshot before calling the step done.
 - After each step: update PROGRESS.md, commit, run
   `git bundle create handoff/loose-ends-latest.bundle --all`, and reply with the test
   results plus a 3-line plain-English summary.
@@ -51,6 +54,9 @@ npm workspaces, one package per concern under `packages/`:
 - `npm run typecheck` — type-check all packages.
 - `npm run headless -- run --seed 1 --days 60` — simulate a world, print hash and time.
 - `npm run headless -- map --seed 1 --out out/city-1.svg` — export the city map.
+- `npm run dev` — open the live viewer in the browser at http://localhost:4747
+  (`?seed=N` picks the city). Until the game screens exist (Step 19 onward) this is a
+  developer viewer in `packages/game/src/dev-viewer.ts`; nothing in it feeds back into the sim.
 
 ## Determinism conventions
 
