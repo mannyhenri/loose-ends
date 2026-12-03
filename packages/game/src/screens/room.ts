@@ -14,7 +14,7 @@ import { choicePanel, cornerHint, hhmm, panelHeight, type ChoiceHit } from "./hu
  * through into the next room. The people are exactly those the simulation has here.
  */
 
-const WALK_D = 1.55;
+const WALK_D = 1.95;
 
 /** A first line for a room, by its type: what you'd notice coming in. */
 const FIRST: Partial<Record<RoomType, [string, string]>> = {

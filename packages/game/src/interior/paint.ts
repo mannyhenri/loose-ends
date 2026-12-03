@@ -1,6 +1,7 @@
 import type { Person } from "@loose-ends/sim";
 import { add, COAT_COLORS, hash01, mix, PALETTE, rgb, scale, type RGB } from "@loose-ends/render";
 import type { Decor, Furn, Opening, Pose, RoomLayout } from "./layout";
+import { drawWalker, lookOf } from "./walker";
 import { drawFigure, hairColour } from "./figure";
 
 /**
@@ -87,7 +88,7 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   // ---- light ------------------------------------------------------------------------
   // amount of light at a point along the wall: lamps when on, else the window's glow
   const windows = L.openings.filter((o) => o.kind === "window");
-  const outsideGlow = sc.night > 0.5 ? (sc.neon ? 0.3 : sc.lamps ? 0.22 : 0.12) : 0.55 + 0.35 * (1 - sc.fog / 100);
+  const outsideGlow = sc.night > 0.5 ? (sc.neon ? 0.3 : sc.lamps ? 0.22 : 0.12) : 0.75 + 0.35 * (1 - sc.fog / 100);
   // light falls off in three dimensions from each lamp (hung below the ceiling, a metre
   // out from the back wall) and from each window; corners stay near black
   const lampZ = L.height - 0.8;
@@ -98,8 +99,11 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
     for (const w of windows) v += outsideGlow * 0.8 * Math.exp(-(((X - w.x) ** 2 + ((Z - 1.4) * 1.3) ** 2 + (D * 0.7) ** 2) / 3.2));
     if (sc.lit) v += 0.08; // light bouncing about the room
     // daylight fills a room with windows even when the lamps are off
-    const day = windows.length ? (1 - sc.night) * (0.45 - sc.fog / 400) : 0;
-    return Math.min(1.25, (sc.lit ? 0.06 : 0.16) + day + v);
+    // daylight comes in at the windows and falls away from them: corners stay dim
+    let near = 0;
+    for (const w of windows) near = Math.max(near, Math.exp(-((X - w.x) ** 2) / 9));
+    const day = windows.length ? (1 - sc.night) * (0.4 - sc.fog / 400) * (0.3 + 0.7 * near) : 0;
+    return Math.min(1.25, (sc.lit ? 0.05 : 0.1) + day + v);
   };
   const warm: RGB = sc.lit ? [255, 190, 120] : sc.night > 0.5 ? (sc.neon ? mix(sc.neon, [110, 130, 190], 0.45) : [110, 130, 190]) : [214, 218, 224];
   const shadowC: RGB = [8, 10, 18];
@@ -1262,26 +1266,28 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
     const lamp = L.lamps.reduce((b, l) => (Math.abs(l.x - X) < Math.abs(b - X) ? l.x : b), L.width / 2);
     const lightSide = sc.lit ? (lamp < X ? -1 : 1) : (windows.length ? (windows.reduce((b, w) => (Math.abs(w.x - X) < Math.abs(b - X) ? w.x : b), windows[0]!.x) < X ? -1 : 1) : 1);
     const feet = P(X, 0, D);
-    const fr = drawFigure(ctx, {
-      person, x: feet[0], y: feet[1], s, pose: pose.kind, facing: pose.facing,
-      atHome: who.indoorsAtHome, asleep: who.asleep, seatZ: seatF && seatF.kind === "stool" ? 0.76 : 0.46, lightSide,
-      back: pose.kind === "sit" && seatF?.kind === "stool",
-      tone: (c) => ((LZ = 1.2), (LD = D), tone(c, X)), rim: sc.lit ? [255, 200, 130] : sc.neon && sc.night > 0.5 ? sc.neon : null, detail: fine,
-    });
-    hits.push({ person: person.id, x0: fr.x0, y0: fr.top, x1: fr.x1, y1: fr.bottom });
+    const k = Math.min(1, lightAt(X, 1.2, D));
+    const fr = drawWalker(ctx, feet[0], feet[1], s, lookOf(person, false, who.indoorsAtHome), pose.facing, 0, false,
+      { k, warm, side: lightSide, rim: sc.lit ? Math.max(0.3, k - 0.2) : sc.neon && sc.night > 0.5 ? 0.35 : 0.15 },
+      { pose: pose.kind === "sit" ? "sit" : pose.kind === "work" ? "work" : "stand", seatZ: seatF && seatF.kind === "stool" ? 0.76 : 0.46, time: sc.time, idle: Math.floor(hash01(person.id, 71) * 4) });
+    hits.push({ person: person.id, x0: fr.x0, y0: fr.y0, x1: fr.x1, y1: fr.y1 });
     if (hover) {
-      // cyan outline round the whole figure, as in bar.png
+      // cyan brackets round the figure, as in bar.png
       ctx.save();
       ctx.strokeStyle = rgb(PALETTE.cyan);
       ctx.shadowColor = rgb(PALETTE.cyan);
       ctx.shadowBlur = 10;
       ctx.lineWidth = 1.6;
-      for (const o of fr.outline) {
-        path(o);
-        ctx.stroke();
-      }
+      const m = s * 0.05, c = s * 0.12;
+      const [x0, y0, x1, y1] = [fr.x0 - m, fr.y0 - m, fr.x1 + m, fr.y1 + m];
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + c); ctx.lineTo(x0, y0); ctx.lineTo(x0 + c, y0);
+      ctx.moveTo(x1 - c, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + c);
+      ctx.moveTo(x1, y1 - c); ctx.lineTo(x1, y1); ctx.lineTo(x1 - c, y1);
+      ctx.moveTo(x0 + c, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - c);
+      ctx.stroke();
       ctx.restore();
-      nameTag(person, (fr.x0 + fr.x1) / 2, fr.top - s * 0.06, s);
+      nameTag(person, (fr.x0 + fr.x1) / 2, fr.y0 - s * 0.06, s);
     }
   }
 

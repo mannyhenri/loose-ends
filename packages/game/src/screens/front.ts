@@ -139,7 +139,7 @@ export function frontScreen(shell: Shell): Screen {
 
   // ---- scene ------------------------------------------------------------------------
   function placeCamera(): void {
-    cam.lookAt([camS + 19, KERB + ROAD - 1, 14], [camS - 7, 0.5, 0], W, H, 50);
+    cam.lookAt([camS + 16, FAR + 1.5, 15], [camS - 16, 1.2, 1.2], W, H, 56);
   }
 
   function drawSky(ctx: CanvasRenderingContext2D): void {
@@ -174,18 +174,18 @@ export function frontScreen(shell: Shell): Screen {
     const lo = camS - 260, hi = camS + 30;
     const wet = Math.min(1, live.wetness());
     // far pavement, road, kerb, near pavement
-    fillQuad(ctx, [P(lo, KERB + ROAD, 0), P(hi, KERB + ROAD, 0), P(hi, FAR + 0.2, 0), P(lo, FAR + 0.2, 0)], rgb(wallColour([70, 72, 78], 0)));
+    fillQuad(ctx, [P(lo, KERB + ROAD, 0), P(hi, KERB + ROAD, 0), P(hi, FAR + 0.2, 0), P(lo, FAR + 0.2, 0)], rgb(scale(wallColour([70, 72, 78], 0), 0.62)));
     const roadTop = cam.project(P(camS - 120, KERB + ROAD / 2, 0)), roadBot = cam.project(P(camS + 10, KERB + ROAD / 2, 0));
     let roadFill: string | CanvasGradient = rgb(wallColour([52, 58, 68], 0));
     if (roadTop && roadBot) {
       const g = ctx.createLinearGradient(0, roadTop[1], 0, roadBot[1]);
-      g.addColorStop(0, rgb(mix(wallColour([58, 66, 78], 0), env.skyLow, 0.35)));
-      g.addColorStop(1, rgb(wallColour([46, 52, 62], 0)));
+      g.addColorStop(0, rgb(scale(mix(wallColour([58, 66, 78], 0), env.skyLow, 0.35), 0.75)));
+      g.addColorStop(1, rgb(scale(wallColour([46, 52, 62], 0), 0.55)));
       roadFill = g;
     }
     const road = fillQuad(ctx, [P(lo, KERB, -0.15), P(hi, KERB, -0.15), P(hi, KERB + ROAD, -0.15), P(lo, KERB + ROAD, -0.15)], roadFill);
     fillQuad(ctx, [P(lo, KERB, 0), P(hi, KERB, 0), P(hi, KERB, -0.15), P(lo, KERB, -0.15)], rgb(wallColour([96, 98, 104], 0.2)));
-    const pave = fillQuad(ctx, [P(lo, 0, 0), P(hi, 0, 0), P(hi, KERB, 0), P(lo, KERB, 0)], rgb(wallColour([82, 84, 90], 0)));
+    const pave = fillQuad(ctx, [P(lo, 0, 0), P(hi, 0, 0), P(hi, KERB, 0), P(lo, KERB, 0)], rgb(scale(wallColour([82, 84, 90], 0), 0.6)));
     // paving joints
     if (pave) {
       ctx.save();
@@ -215,8 +215,8 @@ export function frontScreen(shell: Shell): Screen {
         if (!c) continue;
         const r = cam.scaleAt(c[2]) * 5.5;
         const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
-        g.addColorStop(0, rgb(PALETTE.amber, 0.34 * env.night));
-        g.addColorStop(0.5, rgb(PALETTE.amberDeep, 0.12 * env.night));
+        g.addColorStop(0, rgb(PALETTE.amber, 0.55 * env.night));
+        g.addColorStop(0.45, rgb(PALETTE.amberDeep, 0.22 * env.night));
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.save();
@@ -268,25 +268,32 @@ export function frontScreen(shell: Shell): Screen {
         const top = cam.project(P(s, d, 0));
         const src = cam.project(P(s, d - 0.01, z));
         if (!top || !src) return;
-        const len = Math.max(20, (top[1] - src[1]) * 0.9);
+        const len = Math.max(20, (top[1] - src[1]) * 0.7);
         const w = Math.max(2, cam.scaleAt(top[2]) * wide);
-        const n = 44;
+        const n = 24;
         const seed = Math.round(s * 10);
-        const tt = Math.floor(time * 6);
-        for (let k = 0; k < n; k++) {
-          const y0 = top[1] + (len * k) / n;
-          const ww = w * (0.35 + 0.5 * hash01(seed, k, tt)) * (1 - k / n * 0.4);
-          const wob = Math.sin(k * 0.7 + time * 2 + seed) * w * 0.18;
-          ctx.fillStyle = rgb(c, a * wet * 0.6 * Math.pow(1 - k / n, 1.6));
-          ctx.fillRect(top[0] - ww / 2 + wob, y0, ww, Math.max(1, (len / n) * 0.6));
+        const L: [number, number][] = [], R: [number, number][] = [];
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, y = top[1] + len * t;
+          const half = (w / 2) * (1 - t * 0.55) * (0.75 + 0.5 * hash01(seed, k, Math.floor(time * 3)));
+          const wob = Math.sin(t * 9 + time * 2.2 + seed) * w * 0.12;
+          L.push([top[0] - half + wob, y]);
+          R.push([top[0] + half + wob, y]);
         }
+        const g = ctx.createLinearGradient(0, top[1], 0, top[1] + len);
+        g.addColorStop(0, rgb(c, a * wet));
+        g.addColorStop(0.35, rgb(c, a * wet * 0.55));
+        g.addColorStop(1, rgb(c, 0));
+        ctx.fillStyle = g;
+        pathOf(ctx, [...L, ...R.reverse()]);
+        ctx.fill();
       };
-      if (lit()) for (const l of lampS) if (l < camS + 20 && l > camS - 160) streak(l, KERB + 0.5, 4.8, PALETTE.amber, 0.5 * env.night, 0.6);
+      if (lit()) for (const l of lampS) if (l < camS + 20 && l > camS - 160) streak(l, KERB + 0.5, 4.8, PALETTE.amber, 0.38 * env.night, 0.7);
       for (const p of near) for (const wv of p.ex.walls[p.ex.door!.wall]!.windows) {
-        if (wv.floor > 1 || !lightsOn(live.world, wv.room, live.sky())) continue;
+        if (wv.floor > 2 || !lightsOn(live.world, wv.room, live.sky())) continue;
         const s = wallS(p, wv.s);
         if (s < camS - 160 || s > camS + 20) continue;
-        streak(s - 1.5, KERB + 0.4, floorZ(wv.floor) + wv.sill + wv.h / 2, PALETTE.amberDeep, 0.35 * env.night, wv.w * 0.4);
+        streak(s - 1.5, KERB + 0.4, floorZ(wv.floor) + wv.sill + wv.h / 2, PALETTE.amberDeep, 0.2 * env.night, wv.w * 0.45);
       }
       for (const p of far) if (p.ex.neon && neonOn(p)) streak((p.s0 + p.s1) / 2, KERB + ROAD - 0.5, 4, p.ex.neon.color, 0.35, 1.2);
       for (const p of near) if (p.ex.neon && neonOn(p)) streak(wallS(p, p.ex.neon.s), KERB + 0.6, 6, p.ex.neon.color, 0.55, 1.4);
@@ -302,8 +309,8 @@ export function frontScreen(shell: Shell): Screen {
   /** A building on either side: roof, the end wall that faces the camera, then the front. */
   function drawBlock(ctx: CanvasRenderingContext2D, p: Plot): void {
     // a far building close under the camera is the roof we look out over
-    const under = !p.near;
-    const h = under ? Math.min(p.ex.height, cam.pos[2] - 4.5) : p.ex.height;
+    const under = !p.near && p.s1 > cam.pos[0] - 24;
+    const h = under ? Math.min(p.ex.height, cam.pos[2] - 7.5) : p.ex.height;
     const base = WALLS[Math.floor(hash01(p.b.id, 1) * WALLS.length)]!;
     const fd = p.near ? 0 : FAR; // the front's d
     const back = p.near ? -p.depth : FAR + p.depth;
@@ -339,10 +346,10 @@ export function frontScreen(shell: Shell): Screen {
         if (l < p.s0 - 10 || l > p.s1 + 10) continue;
         const c = cam.project(P(l, 0, 3.4));
         if (!c) continue;
-        const r = cam.scaleAt(c[2]) * 7.5;
+        const r = cam.scaleAt(c[2]) * 9;
         const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
-        g.addColorStop(0, rgb([150, 86, 38], 0.75 * env.night));
-        g.addColorStop(0.45, rgb([96, 52, 26], 0.35 * env.night));
+        g.addColorStop(0, rgb([190, 110, 44], 0.95 * env.night));
+        g.addColorStop(0.4, rgb([120, 64, 28], 0.45 * env.night));
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.fillRect(c[0] - r, c[1] - r, 2 * r, 2 * r);
@@ -357,6 +364,21 @@ export function frontScreen(shell: Shell): Screen {
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
+    }
+    // stone: a plinth along the bottom and pilasters between the window bays
+    {
+      const stone = wallColour(mix(base, [150, 140, 124], 0.35), k);
+      fillQuad(ctx, [P(p.s0, fd, 0), P(p.s1, fd, 0), P(p.s1, fd, 0.7), P(p.s0, fd, 0.7)], rgb(scale(stone, 0.72)));
+      if (p.b.floors >= 2) {
+        const cols = [...new Set(p.ex.walls[p.ex.door!.wall]!.windows.filter((w) => w.floor === 1).map((w) => Math.round(wallS(p, w.s) * 100) / 100))].sort((a, b) => a - b);
+        const at = [p.s0 + 0.3, ...cols.slice(1).map((c, i) => (c + cols[i]!) / 2), p.s1 - 0.3];
+        for (const x of at) {
+          fillQuad(ctx, [P(x - 0.25, fd, floorZ(1) - 0.2), P(x + 0.25, fd, floorZ(1) - 0.2), P(x + 0.25, fd, p.ex.height - 0.55), P(x - 0.25, fd, p.ex.height - 0.55)], rgb(scale(stone, 0.95)));
+          fillQuad(ctx, [P(x + 0.17, fd, floorZ(1) - 0.2), P(x + 0.25, fd, floorZ(1) - 0.2), P(x + 0.25, fd, p.ex.height - 0.55), P(x + 0.17, fd, p.ex.height - 0.55)], "rgba(0,0,0,0.25)");
+        }
+        // a stone band over the ground floor
+        fillQuad(ctx, [P(p.s0, fd, floorZ(1) - 0.45), P(p.s1, fd, floorZ(1) - 0.45), P(p.s1, fd, floorZ(1) - 0.1), P(p.s0, fd, floorZ(1) - 0.1)], rgb(scale(stone, 0.85)));
+      }
     }
     // string courses at each floor, and the cornice
     ctx.strokeStyle = "rgba(0,0,0,0.3)";
@@ -393,15 +415,6 @@ export function frontScreen(shell: Shell): Screen {
         fillQuad(ctx, [P(a, 1.1, 3.0), P(b, 1.1, 3.0), P(b, 1.1, 2.75), P(a, 1.1, 2.75)], rgb(wallColour(scale(c, 0.75), k)));
       }
     }
-    // neon over the door
-    if (p.ex.neon) {
-      const ns = wallS(p, p.ex.neon.s);
-      const c = cam.project(P(ns, fd + (p.near ? 0.1 : -0.1), floorZ(1) + 1.2));
-      if (c) {
-        const sz = cam.scaleAt(c[2]) * 0.5;
-        drawNeonText(ctx, p.ex.neon.text, c[0], c[1], sz, p.ex.neon.color, neonOn(p) ? 1 : 0, { align: "center" });
-      }
-    }
   }
 
   function pot(ctx: CanvasRenderingContext2D, s: number, d: number, z: number, hgt: number): void {
@@ -423,9 +436,11 @@ export function frontScreen(shell: Shell): Screen {
     const out = p.near ? 0.01 : -0.01;
     const frame = cam.projectPoly([P(s - w / 2 - 0.12, fd + out, z0 - 0.15), P(s + w / 2 + 0.12, fd + out, z0 - 0.15), P(s + w / 2 + 0.12, fd + out, z1 + 0.1), P(s - w / 2 - 0.12, fd + out, z1 + 0.1)]);
     if (!frame) return;
-    ctx.fillStyle = "rgba(10,8,10,0.55)";
+    ctx.fillStyle = rgb(wallColour([128, 118, 104], p.near ? lampLight(s, 0) * 0.35 : 0), 0.55);
     pathOf(ctx, frame);
     ctx.fill();
+    const recess = cam.projectPoly([P(s - w / 2 - 0.05, fd + out, z0 - 0.05), P(s + w / 2 + 0.05, fd + out, z0 - 0.05), P(s + w / 2 + 0.05, fd + out, z1 + 0.04), P(s - w / 2 - 0.05, fd + out, z1 + 0.04)]);
+    if (recess) (ctx.fillStyle = "rgba(8,6,8,0.85)"), pathOf(ctx, recess), ctx.fill();
     const on = lightsOn(live.world, room, live.sky());
     const g0 = cam.project(P(s, fd, z1)), g1 = cam.project(P(s, fd, z0));
     const glass = cam.projectPoly([P(s - w / 2, fd + out * 2, z0), P(s + w / 2, fd + out * 2, z0), P(s + w / 2, fd + out * 2, z1), P(s - w / 2, fd + out * 2, z1)]);
@@ -580,71 +595,239 @@ export function frontScreen(shell: Shell): Screen {
     for (const [q, sh] of faces) fillQuad(ctx, q, rgb(wallColour(scale(c, sh), k)));
   }
 
+  /** A 1940s saloon: a side profile extruded across its width, seen from above and the side. */
   function drawCar(ctx: CanvasRenderingContext2D, s: number, d: number, dir: number, c: RGB, lights: boolean): void {
-    const L = 4.7, Wd = 1.8;
-    const k = lampLight(s, d) * 0.6;
-    // wheels
-    for (const ws of [s - L * 0.32, s + L * 0.32]) {
-      const q = cam.project(P(ws, d + Wd / 2 + 0.02, 0.36));
-      if (q) {
-        const r = cam.scaleAt(q[2]) * 0.36;
-        ctx.fillStyle = "rgb(12,12,14)";
-        ctx.beginPath();
-        ctx.ellipse(q[0], q[1], r * 0.8, r, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgb(70,70,74)";
-        ctx.beginPath();
-        ctx.ellipse(q[0], q[1], r * 0.35, r * 0.45, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    box(ctx, s - L / 2, s + L / 2, d - Wd / 2, d + Wd / 2, 0.32, 1.0, c, k);
-    // rounded cabin, set back from the bonnet
-    const cs = s + dir * 0.25;
-    box(ctx, cs - 1.25, cs + 1.25, d - Wd / 2 + 0.12, d + Wd / 2 - 0.12, 1.0, 1.55, scale(c, 0.9), k);
-    // windows dark, with a glint
-    const wq = cam.projectPoly([P(cs - 1.1, d + Wd / 2 - 0.1, 1.06), P(cs + 1.1, d + Wd / 2 - 0.1, 1.06), P(cs + 1.0, d + Wd / 2 - 0.1, 1.48), P(cs - 1.0, d + Wd / 2 - 0.1, 1.48)]);
-    if (wq) {
-      ctx.fillStyle = rgb(mix([14, 18, 26], PALETTE.amber, k * 0.25));
-      pathOf(ctx, wq);
+    const Wd = 1.85;
+    const k = lampLight(s, d) * 0.7;
+    const prof: [number, number][] = ([
+      [-2.45, 0.34], [-2.48, 0.6], [-2.25, 0.86], [-1.45, 0.98], [-1.05, 1.46], [0.25, 1.52],
+      [0.85, 1.02], [2.05, 0.94], [2.42, 0.74], [2.46, 0.34],
+    ] as [number, number][]).map(([ps, pz]) => [s + dir * ps, pz] as [number, number]);
+    const dn = d + Wd / 2, df = d - Wd / 2; // side toward the camera, far side
+    const body = wallColour(c, k);
+    const lit = (cc: RGB, f: number) => rgb(mix(scale(cc, f), [255, 190, 120], k * 0.25));
+    // shadow under the car
+    const sh = cam.projectPoly([P(s - 2.5, df - 0.1, 0), P(s + 2.5, df - 0.1, 0), P(s + 2.5, dn + 0.25, 0), P(s - 2.5, dn + 0.25, 0)]);
+    if (sh) (ctx.fillStyle = "rgba(0,0,0,0.45)"), pathOf(ctx, sh), ctx.fill();
+    // the top surfaces: each profile edge swept across the width
+    for (let i = 0; i < prof.length - 1; i++) {
+      const [s0, z0] = prof[i]!, [s1, z1] = prof[i + 1]!;
+      const glass = i === 3 || i === 5;
+      const slope = Math.abs(z1 - z0) / Math.max(0.01, Math.abs(s1 - s0));
+      const f = glass ? 0 : 1.05 - Math.min(0.45, slope * 0.25);
+      const q = cam.projectPoly([P(s0, df, z0), P(s1, df, z1), P(s1, dn, z1), P(s0, dn, z0)]);
+      if (!q) continue;
+      ctx.fillStyle = glass ? rgb(mix([18, 24, 34], env.skyLow, 0.35)) : lit(body, f * 1.15);
+      pathOf(ctx, q);
       ctx.fill();
     }
-    // chrome line and lamps
-    const a = cam.project(P(s - L / 2, d + Wd / 2 + 0.01, 0.72)), b = cam.project(P(s + L / 2, d + Wd / 2 + 0.01, 0.72));
-    if (a && b) {
-      ctx.strokeStyle = rgb([200, 190, 170], 0.35 + k * 0.4);
-      ctx.lineWidth = 1;
+    // the near side
+    const side = cam.projectPoly(prof.map(([ps, pz]) => P(ps, dn, pz)));
+    if (side) {
+      ctx.fillStyle = lit(body, 0.8);
+      pathOf(ctx, side);
+      ctx.fill();
+    }
+    // side windows
+    const win = cam.projectPoly([P(s + dir * -1.3, dn + 0.01, 1.02), P(s + dir * -0.95, dn + 0.01, 1.4), P(s + dir * 0.2, dn + 0.01, 1.44), P(s + dir * 0.7, dn + 0.01, 1.04)]);
+    if (win) {
+      ctx.fillStyle = rgb(mix([16, 20, 28], PALETTE.amber, k * 0.3));
+      pathOf(ctx, win);
+      ctx.fill();
+      const post = [cam.project(P(s + dir * -0.35, dn + 0.02, 1.03)), cam.project(P(s + dir * -0.3, dn + 0.02, 1.45))];
+      if (post[0] && post[1]) {
+        ctx.strokeStyle = lit(body, 0.7);
+        ctx.lineWidth = Math.max(1, cam.scaleAt(post[0][2]) * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(post[0][0], post[0][1]);
+        ctx.lineTo(post[1][0], post[1][1]);
+        ctx.stroke();
+      }
+    }
+    // chrome strip and bumpers
+    const strip = (pts: V3[], w: number, a: number) => {
+      const q = pts.map((p) => cam.project(p));
+      if (q.some((x) => !x)) return;
+      ctx.strokeStyle = rgb([210, 200, 180], a + k * 0.4);
+      ctx.lineWidth = Math.max(1, cam.scaleAt(q[0]![2]) * w);
       ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
+      q.forEach((x, i) => (i ? ctx.lineTo(x![0], x![1]) : ctx.moveTo(x![0], x![1])));
+      ctx.stroke();
+    };
+    strip([P(s - 2.2, dn + 0.01, 0.78), P(s + 2.2, dn + 0.01, 0.78)], 0.03, 0.3);
+    strip([P(s + dir * 2.5, df + 0.1, 0.42), P(s + dir * 2.5, dn - 0.05, 0.42)], 0.09, 0.45);
+    strip([P(s - dir * 2.5, df + 0.1, 0.42), P(s - dir * 2.5, dn - 0.05, 0.42)], 0.09, 0.35);
+    // wheels with the wing over them
+    for (const ws of [s - 1.55, s + 1.55]) {
+      const q = cam.project(P(ws, dn + 0.03, 0.38));
+      if (!q) continue;
+      const r = cam.scaleAt(q[2]) * 0.38;
+      ctx.fillStyle = "rgb(10,10,12)";
+      ctx.beginPath();
+      ctx.ellipse(q[0], q[1], r * 0.92, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgb([150, 146, 140], 0.6 + k * 0.3);
+      ctx.beginPath();
+      ctx.ellipse(q[0], q[1], r * 0.38, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lit(body, 0.72);
+      ctx.beginPath();
+      ctx.ellipse(q[0], q[1] - r * 0.25, r * 1.25, r * 0.75, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+    }
+    // lamps: headlights burn when it is moving at night, tail lights glow
+    const head = cam.project(P(s + dir * 2.42, dn - 0.35, 0.72));
+    const tail = cam.project(P(s - dir * 2.45, dn - 0.25, 0.7));
+    const on = lights && env.night > 0.3;
+    if (head) {
+      const r = cam.scaleAt(head[2]) * 0.14;
+      ctx.fillStyle = on ? "rgb(255,244,210)" : lit([150, 146, 130], 0.7);
+      ctx.beginPath();
+      ctx.arc(head[0], head[1], r, 0, Math.PI * 2);
+      ctx.fill();
+      if (on) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], r * 7);
+        g.addColorStop(0, "rgba(255,230,180,0.7)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(head[0] - r * 7, head[1] - r * 7, r * 14, r * 14);
+        // the beam on the wet road ahead
+        const b0 = cam.project(P(s + dir * 2.6, d - 0.8, 0)), b1 = cam.project(P(s + dir * 11, d - 2.4, 0)), b2 = cam.project(P(s + dir * 11, d + 2.4, 0)), b3 = cam.project(P(s + dir * 2.6, d + 0.8, 0));
+        if (b0 && b1 && b2 && b3) {
+          const bg = ctx.createLinearGradient(b0[0], b0[1], (b1[0] + b2[0]) / 2, (b1[1] + b2[1]) / 2);
+          bg.addColorStop(0, "rgba(255,226,170,0.3)");
+          bg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = bg;
+          pathOf(ctx, [[b0[0], b0[1]], [b1[0], b1[1]], [b2[0], b2[1]], [b3[0], b3[1]]]);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    if (tail && env.night > 0.4) {
+      const r = cam.scaleAt(tail[2]) * 0.1;
+      ctx.fillStyle = rgb(PALETTE.neonRed, lights ? 0.95 : 0.5);
+      ctx.fillRect(tail[0] - r, tail[1] - r, r * 2, r * 2.2);
+    }
+  }
+
+  /** A blade sign standing out from the wall, its letters in neon down its face, as in street.png. */
+  function drawBlade(ctx: CanvasRenderingContext2D, p: Plot): void {
+    const n = p.ex.neon!;
+    const ns = wallS(p, n.s);
+    const on = neonOn(p);
+    const fd = p.near ? 0 : FAR, sg = p.near ? 1 : -1;
+    const text = n.text.slice(0, 7);
+    const z0 = Math.max(3.4, floorZ(1) - 0.4), z1 = Math.min(p.ex.height - 0.3, z0 + 0.9 + text.length * 0.62);
+    const d0 = fd + sg * 0.35, d1 = fd + sg * 1.45;
+    // brackets
+    const br = [cam.project(P(ns, fd, z0 + 0.3)), cam.project(P(ns, d0, z0 + 0.3)), cam.project(P(ns, fd, z1 - 0.3)), cam.project(P(ns, d0, z1 - 0.3))];
+    if (br.every(Boolean)) {
+      ctx.strokeStyle = "rgb(20,20,22)";
+      ctx.lineWidth = Math.max(1, cam.scaleAt(br[0]![2]) * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(br[0]![0], br[0]![1]);
+      ctx.lineTo(br[1]![0], br[1]![1]);
+      ctx.moveTo(br[2]![0], br[2]![1]);
+      ctx.lineTo(br[3]![0], br[3]![1]);
       ctx.stroke();
     }
-    const rear = cam.project(P(s + L / 2 * (dir < 0 ? 1 : -1), d + Wd / 2 - 0.2, 0.75));
-    if (rear && (lights || env.night > 0.5)) {
-      ctx.fillStyle = rgb(PALETTE.neonRed, lights ? 0.95 : 0.45);
-      const r = cam.scaleAt(rear[2]) * 0.12;
-      ctx.fillRect(rear[0] - r, rear[1] - r, r * 2, r * 1.4);
+    // the board: its edge, then the face toward us
+    const face = cam.projectPoly([P(ns + 0.1, d0, z0), P(ns + 0.1, d1, z0), P(ns + 0.1, d1, z1), P(ns + 0.1, d0, z1)]);
+    const edge = cam.projectPoly([P(ns - 0.1, d1, z0), P(ns + 0.1, d1, z0), P(ns + 0.1, d1, z1), P(ns - 0.1, d1, z1)]);
+    if (edge) (ctx.fillStyle = "rgb(14,12,14)"), pathOf(ctx, edge), ctx.fill();
+    if (!face) return;
+    ctx.fillStyle = on ? rgb(mix([24, 18, 20], n.color, 0.18)) : "rgb(26,24,26)";
+    pathOf(ctx, face);
+    ctx.fill();
+    const col = n.color;
+    // a tube round the edge of the face, inset
+    const ring = cam.projectPoly([P(ns + 0.11, d0 + 0.1, z0 + 0.1), P(ns + 0.11, d1 - 0.1, z0 + 0.1), P(ns + 0.11, d1 - 0.1, z1 - 0.1), P(ns + 0.11, d0 + 0.1, z1 - 0.1)]);
+    const sc = cam.scaleAt(cam.depthOf(P(ns, (d0 + d1) / 2, (z0 + z1) / 2)));
+    ctx.save();
+    ctx.lineJoin = "round";
+    if (ring) {
+      if (on) {
+        ctx.shadowColor = rgb(col, 0.9);
+        ctx.shadowBlur = Math.min(40, sc * 0.5);
+      }
+      ctx.strokeStyle = on ? rgb(col) : rgb(scale(col, 0.25));
+      ctx.lineWidth = Math.max(1.2, sc * 0.07);
+      pathOf(ctx, ring);
+      ctx.stroke();
+      if (on) {
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(255,235,235,0.8)";
+        ctx.lineWidth = Math.max(0.6, sc * 0.025);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    // letters stacked down the face
+    for (let i = 0; i < text.length; i++) {
+      const z = z1 - 0.55 - i * ((z1 - z0 - 0.8) / Math.max(1, text.length - 1));
+      const c = cam.project(P(ns + 0.12, (d0 + d1) / 2, z));
+      if (!c) continue;
+      drawNeonText(ctx, text[i]!, c[0], c[1], cam.scaleAt(c[2]) * 0.42, col, on ? 1 : 0, { align: "center" });
+    }
+    // the glow it throws on the wall and the pavement
+    if (on) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const [pd, pz, rr, al] of [[fd + sg * 0.05, (z0 + z1) / 2, 4.5, 0.35], [fd + sg * 1.8, 0, 5, 0.3]] as const) {
+        const c = cam.project(P(ns, pd, pz));
+        if (!c) continue;
+        const r = cam.scaleAt(c[2]) * rr;
+        const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
+        g.addColorStop(0, rgb(col, al));
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(c[0] - r, c[1] - r, 2 * r, 2 * r);
+      }
+      ctx.restore();
     }
   }
 
   function drawRain(ctx: CanvasRenderingContext2D): void {
     const rain = env.rain;
     if (rain <= 0) return;
-    const n = Math.floor(120 + rain * 5);
+    // three layers: fine and far, middling, and a few big streaks close to the lens
+    const layers: [number, number, number, number][] = [[1.2, 0.035, 0.14, 0.7], [0.7, 0.06, 0.22, 1], [0.12, 0.12, 0.3, 1.6]];
     ctx.save();
-    ctx.lineWidth = Math.max(1, u * 0.9);
-    ctx.strokeStyle = "rgba(190,205,225,0.22)";
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const sp = 0.9 + hash01(i, 2) * 0.6;
-      const x = (hash01(i, 1) * W * 1.2 + time * 90 * u) % (W * 1.2) - W * 0.1;
-      const y = ((hash01(i, 3) * H + time * H * 1.6 * sp) % (H * 1.2)) - H * 0.1;
-      const len = H * (0.035 + 0.04 * hash01(i, 4));
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - len * 0.18, y + len);
-    }
-    ctx.stroke();
+    ctx.lineCap = "round";
+    layers.forEach(([dens, lenK, alpha, wk], li) => {
+      const n = Math.floor((80 + rain * 4) * dens);
+      ctx.lineWidth = Math.max(1, u * wk);
+      ctx.strokeStyle = `rgba(200,214,232,${alpha})`;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const sp = (0.8 + hash01(i, li, 2) * 0.5) * (1 + li * 0.5);
+        const x = (hash01(i, li, 1) * W * 1.3 + time * 120 * u * sp) % (W * 1.3) - W * 0.15;
+        const y = ((hash01(i, li, 3) * H + time * H * 1.5 * sp) % (H * 1.25)) - H * 0.12;
+        const len = H * lenK * (0.7 + 0.6 * hash01(i, li, 4));
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.12, y + len);
+      }
+      ctx.stroke();
+    });
     ctx.restore();
+  }
+
+  /** Air: far things fade into the blue haze of a wet night, as in street.png. */
+  function drawHaze(ctx: CanvasRenderingContext2D): void {
+    const far = cam.project(P(camS - 90, KERB + ROAD / 2, 0));
+    const mid = cam.project(P(camS - 25, KERB + ROAD / 2, 0));
+    if (!far || !mid) return;
+    const k = 0.25 + Math.min(0.35, env.rain / 250 + env.fog / 150);
+    const haze = mix(env.skyLow, [70, 86, 110], 0.5);
+    const g = ctx.createLinearGradient(0, Math.min(far[1], mid[1]) - H * 0.25, 0, mid[1]);
+    g.addColorStop(0, rgb(haze, k * 1.2));
+    g.addColorStop(0.55, rgb(haze, k * 0.6));
+    g.addColorStop(1, rgb(haze, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, mid[1]);
   }
 
   // ---- people on this street ----------------------------------------------------------
@@ -702,9 +885,15 @@ export function frontScreen(shell: Shell): Screen {
       if (l < camS - 200 || l > camS + 20) continue;
       items.push({ depth: cam.depthOf(P(l, KERB - 0.35, 0)), draw: () => drawLamp(ctx, l) });
     }
+    for (const p of [...near, ...far]) {
+      if (!p.ex.neon || p.s1 < camS - 200 || p.s0 > camS + 25) continue;
+      if (!p.near && p.s1 > cam.pos[0] - 24) continue; // a roof under the camera
+      const ns = wallS(p, p.ex.neon.s);
+      items.push({ depth: cam.depthOf(P(ns, p.near ? 0.9 : FAR - 0.9, 5)), draw: () => drawBlade(ctx, p) });
+    }
     // parked cars where a building's hash puts one at the kerb
     for (const p of [...near, ...far]) {
-      if (hash01(p.b.id, 77) > 0.4 || p.s1 - p.s0 < 7) continue;
+      if (hash01(p.b.id, 77) > 0.3 || p.s1 - p.s0 < 7 || !p.near) continue;
       const s = (p.s0 + p.s1) / 2 + (hash01(p.b.id, 78) - 0.5) * 3;
       const d = p.near ? KERB + 1.15 : KERB + ROAD - 1.15;
       if (s < camS - 160 || s > camS + 20) continue;
@@ -742,6 +931,7 @@ export function frontScreen(shell: Shell): Screen {
     items.sort((a, b) => b.depth - a.depth);
     for (const it of items) it.draw();
 
+    drawHaze(ctx);
     drawRain(ctx);
     if (env.fog > 0) {
       ctx.fillStyle = rgb(mix(env.skyLow, [120, 126, 134], 0.4), Math.min(0.45, env.fog / 200));
