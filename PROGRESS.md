@@ -136,6 +136,16 @@ all drawn by code in Canvas 2D from the live simulation:
   façades filling the frame; it opens on the tallest, liveliest frontage with people
   passing, ↑/↓ jump to each street's best frontage, Tab turns round onto the same row.
   Lamps, lit windows and neon wash the walls at night.
+- `#front?b=ID` — in front of a building as the detective, as in street.png: the
+  camera above the far kerb looks up the street at one side's fronts (the buildings on
+  that side of that straight street, in order, from `frontageOf`), the roofs across the
+  road with their chimney pots in the foreground. Arrow keys or a click walk the detective
+  along the pavement (Shift hurries) from one building to the next, labelled each way;
+  Enter goes in through a room with a street door (`entranceOf`); a panel offers Go in /
+  Wait five minutes / Back to the map. Windows lit from `lightsOn`, a silhouette when
+  someone is in, lamps with light cones and pools, wet road reflections and ripples,
+  striped awnings, neon while open, parked cars, and residents walking or driving along
+  this street on their real trips. The map's "go there" and the cut-away's S now open it.
 - `#building?b=ID` — a building cut open like a doll's house: every floor and every room
   the simulation gives it (cellars below ground), each painted by the room painter, lit or
   dark as `lightsOn` says, with the people in it now; neighbours in silhouette with their
@@ -147,7 +157,10 @@ all drawn by code in Canvas 2D from the live simulation:
   sign nearby in its street-view colour; exactly the people the simulation has there,
   posed by activity (asleep in bed, behind the counter or desk when working, seated or
   standing otherwise). Hover a person for a name tag, click for what the sim knows.
-  ← → rooms of the building, ↑ ↓ floors.
+  The detective is in the room: ← → (or a click) walk, Shift hurries; the panel offers one
+  exit per real door (`exitsOf`: Through to…, Up/Down the stairs to…, Out to the street),
+  Wait five minutes and Back to the map. Taking a door walks to that doorway and fades
+  through to the next room, arriving at the same door. Every screen fades in.
   This pulls an early version of step 27 (interiors) forward; faces are simple until
   step 26, and simulation objects arrive with step 9.
 - `/viewer.html` — the plain dot-map debug viewer.
@@ -158,5 +171,8 @@ Tests: running live leaves the world hash identical to a headless run; traveller
 always on their real route; every window maps to a room on its floor of that building;
 every room of seeds 1 and 2 (2,001 and 1,944) lays out with every window and door, its
 essential furniture, nothing overlapping and no door blocked; the people drawn in a room
-are exactly the people the simulation has there.
+are exactly the people the simulation has there; every building lines up with its
+neighbours on the same side of the same street and is entered through a room with a
+street door; every room offers exactly one exit per real door, leading where that door
+leads, at its doorway in the layout; walking keeps pace and stops at the ends.
 World hashes unchanged (seed 1, 60 days: de9a79fa9c48c2ce).

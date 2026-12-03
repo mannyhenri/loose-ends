@@ -236,7 +236,7 @@ export function buildingScreen(shell: Shell): Screen {
       const nb = neighbours();
       if (e.key === "ArrowRight" && nb.right.length) bId = nb.right[0]!;
       else if (e.key === "ArrowLeft" && nb.left.length) bId = nb.left[nb.left.length - 1]!;
-      else if (e.key === "s" || e.key === "Escape") return shell.go("street", { building: bId });
+      else if (e.key === "s" || e.key === "Escape") return shell.go("front", { b: bId });
       else if (e.key === "m") return shell.go("map");
       else return;
       history.replaceState(null, "", `${location.search}#building?b=${bId}`);

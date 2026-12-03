@@ -554,14 +554,14 @@ export function mapScreen(shell: Shell): Screen {
         let i = rows.findIndex((r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1);
         if (i < 0) i = pinHits.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 16)?.i ?? -1;
         if (i < 0) return;
-        if (i === selected) shell.go("street", { building: dests[i]!.building });
+        if (i === selected) shell.go("front", { b: dests[i]!.building });
         else selected = i;
       }
     },
     key(e: KeyboardEvent) {
       if (e.key === "ArrowDown") selected = Math.min(dests.length - 1, selected + 1);
       else if (e.key === "ArrowUp") selected = Math.max(0, selected - 1);
-      else if (e.key === "Enter" && dests[selected]) shell.go("street", { building: dests[selected]!.building });
+      else if (e.key === "Enter" && dests[selected]) shell.go("front", { b: dests[selected]!.building });
       else if (e.key === "Escape") shell.go("title");
     },
   };

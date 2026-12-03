@@ -32,9 +32,15 @@ export interface RoomScene {
   /** 0 a small cell, 1 medium, 2 full screen. */
   detail: 0 | 1 | 2;
   seed: number;
+  /** Someone drawn into the room who is not a resident (the detective), at depth D. */
+  actor?: { x: number; D: number; draw: (sx: number, sy: number, pxPerM: number, light: { k: number; warm: RGB; side: number; rim: number }) => void };
 }
 
-export interface PaintResult { hits: { person: number; x0: number; y0: number; x1: number; y1: number }[] }
+export interface PaintResult {
+  hits: { person: number; x0: number; y0: number; x1: number; y1: number }[];
+  /** Room x (metres) under a screen x, at the actor's depth. */
+  toX?: (sx: number) => number;
+}
 
 const EYE = 1.6;
 const ROW_D: Record<string, number> = { back: 0.04, mid: 1.05, front: 2.0 };
@@ -197,6 +203,20 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
     else (d = ROW_D[pose.row]! + 0.45), (gd = d);
     items.push({ d, draw: () => drawPerson(who, gd, f) });
   }
+  const actor = sc.actor;
+  if (actor) {
+    items.push({
+      d: actor.D,
+      draw: () => {
+        const [sx, sy] = P(actor.x, 0, actor.D);
+        const k = Math.min(1, lightAt(actor.x, 1.3, actor.D));
+        let side = 1, best = Infinity;
+        for (const l of L.lamps) if (Math.abs(l.x - actor.x) < best) (best = Math.abs(l.x - actor.x)), (side = Math.sign(l.x - actor.x) || 1);
+        if (!sc.lit || !L.lamps.length) for (const w of windows) if (Math.abs(w.x - actor.x) < best) (best = Math.abs(w.x - actor.x)), (side = Math.sign(w.x - actor.x) || 1);
+        actor.draw(sx, sy, S(actor.D), { k, warm, side, rim: sc.lit ? Math.max(0.45, k - 0.2) : 0.25 });
+      },
+    });
+  }
   items.sort((a, b) => a.d - b.d);
   for (const it of items) it.draw();
 
@@ -276,7 +296,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
     }
   }
   ctx.restore();
-  return { hits };
+  const aD = sc.actor?.D ?? 1.5;
+  return { hits, toX: (sx: number) => camX + (sx - cx) / (k * (Dc / Math.max(0.3, Dc - aD))) };
 
   // =========================================================================================
 
@@ -975,7 +996,40 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
       case "crates": box(X0, X1, 0, f.h, D0, D1, [130, 104, 70]); if (fine) { ctx.strokeStyle = rgb(tone([90, 70, 46], f.x)); const a = P(X0, 0, D1), b = P(X1, f.h, D1); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } break;
       case "barrels": case "trunk": case "suitcase": box(X0, X1, 0, f.h, D0, D1, f.kind === "barrels" ? [104, 70, 44] : f.kind === "suitcase" ? [110, 80, 54] : [80, 60, 44]); break;
       case "piano": box(X0, X1, 0, f.h, D0, D1, [24, 22, 24]); box(X0 + 0.1, X1 - 0.1, 0.7, 0.76, D1, D1 + 0.15, [220, 214, 200]); break;
-      case "machine": case "press": case "switchboard": {
+      case "press": {
+        // a rotary press: iron side frames, a bed, inked rollers, a flywheel and the paper web
+        const iron: RGB = [38, 42, 44];
+        box(X0, X0 + 0.25, 0, f.h, D0, D1, iron);
+        box(X1 - 0.25, X1, 0, f.h, D0, D1, iron);
+        box(X0 + 0.25, X1 - 0.25, 0, 0.7, D0 + 0.1, D1 - 0.1, [52, 56, 58]);
+        if (fine) {
+          // the paper web running over the rollers
+          const web = [P(X0 + 0.3, 0.85, D1 - 0.05), P(X1 - 0.3, 1.55, D1 - 0.05), P(X1 - 0.3, 1.62, D1 - 0.05), P(X0 + 0.3, 0.92, D1 - 0.05)] as [number, number][];
+          poly(web, rgb(tone([214, 206, 184], f.x)), false);
+          const rolls = 5;
+          for (let i = 0; i < rolls; i++) {
+            const x = X0 + 0.45 + ((f.w - 0.9) * i) / (rolls - 1), z = 0.95 + (0.6 * i) / (rolls - 1) + (i % 2 ? 0.22 : -0.08);
+            const c = P(x, z, D1);
+            const r = S(D1) * (i % 2 ? 0.17 : 0.2);
+            ctx.fillStyle = rgb(tone(i % 2 ? [24, 24, 28] : [72, 76, 78], x));
+            ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = rgb(tone([150, 150, 146], x), 0.8);
+            ctx.beginPath(); ctx.arc(c[0], c[1], r * 0.25, 0, Math.PI * 2); ctx.fill();
+          }
+          // flywheel on the near frame
+          const fc = P(X0 + 0.12, 1.1, D1 + 0.05);
+          const fr = S(D1) * 0.62;
+          ctx.strokeStyle = rgb(tone([30, 32, 34], X0));
+          ctx.lineWidth = Math.max(2, S(D1) * 0.07);
+          ctx.beginPath(); ctx.arc(fc[0], fc[1], fr, 0, Math.PI * 2);
+          for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + sc.time * (sc.people.length ? 1.5 : 0); ctx.moveTo(fc[0], fc[1]); ctx.lineTo(fc[0] + Math.cos(a) * fr, fc[1] + Math.sin(a) * fr); }
+          ctx.stroke();
+          // a stack of printed sheets at the delivery end
+          box(X1 - 0.75, X1 - 0.3, 0.7, 0.86, D1 - 0.5, D1 - 0.08, [206, 198, 176]);
+        }
+        break;
+      }
+      case "machine": case "switchboard": {
         box(X0, X1, 0, f.h, D0, D1, f.kind === "switchboard" ? [70, 52, 40] : [74, 84, 80]);
         if (fine) {
           ctx.fillStyle = rgb(tone(f.kind === "switchboard" ? [210, 190, 140] : [160, 150, 120], f.x));

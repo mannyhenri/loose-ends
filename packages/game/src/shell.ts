@@ -12,6 +12,7 @@ export interface Screen {
   frame(ctx: CanvasRenderingContext2D, w: number, h: number, dt: number, frame: number): void;
   pointer?(p: PointerInfo): void;
   key?(e: KeyboardEvent): void;
+  keyUp?(e: KeyboardEvent): void;
   dispose?(): void;
 }
 
@@ -30,6 +31,7 @@ export function startShell(canvas: HTMLCanvasElement, screens: Record<string, Sc
   let live = new LiveCity(Number(query.get("seed")) || 1, query.has("t") ? Number(query.get("t")) : undefined);
   let current: Screen | null = null;
   let currentName = "";
+  let fade = 0; // each screen fades in from black
 
   const shell: Shell = {
     get live() {
@@ -59,6 +61,7 @@ export function startShell(canvas: HTMLCanvasElement, screens: Record<string, Sc
     current?.dispose?.();
     currentName = screens[name!] ? name! : fallback;
     current = factory(shell);
+    fade = 1;
     document.title = `Loose Ends — ${currentName}`;
   }
   window.addEventListener("hashchange", open);
@@ -82,7 +85,11 @@ export function startShell(canvas: HTMLCanvasElement, screens: Record<string, Sc
     e.preventDefault();
     send("wheel", e, e.deltaY);
   }, { passive: false });
-  window.addEventListener("keydown", (e) => current?.key?.(e));
+  window.addEventListener("keydown", (e) => {
+    if (e.key.startsWith("Arrow") || e.key === " ") e.preventDefault();
+    current?.key?.(e);
+  });
+  window.addEventListener("keyup", (e) => current?.keyUp?.(e));
 
   let last = performance.now();
   let frameNo = 0;
@@ -92,6 +99,12 @@ export function startShell(canvas: HTMLCanvasElement, screens: Record<string, Sc
     live.step(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     current?.frame(ctx, canvas.width, canvas.height, dt, frameNo++);
+    if (fade > 0) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = `rgba(0,0,0,${fade * fade})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      fade = Math.max(0, fade - dt * 2.2);
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
