@@ -218,21 +218,30 @@ function tryLayout(world: World, roomId: number, extra: number, force = false): 
   for (let k = 0; k < ordered.length; k++) {
     const s = ordered[k]!;
     if (!s.need && s.chance !== undefined && h(100 + k) >= s.chance) continue;
-    const span = width - s.w - 0.2;
-    if (span < 0) continue;
-    // try positions in a scattered but fixed order
-    const tries = Math.max(1, Math.floor(span / 0.1));
-    const start = Math.floor(h(200 + k) * tries);
+    // stools line up along the bar or counter they belong to
+    // and the bottle shelves stand behind the bar, when there is wall for them
+    const counter = s.kind === "stool" || (s.kind === "shelves" && (room.type === "barroom" || room.type === "diningroom")) ? furniture.find((f) => f.kind === "bar" || f.kind === "counter") : undefined;
     let placed = false;
+    for (const attach of counter ? (s.kind === "stool" ? [true] : [true, false]) : [false]) {
+      if (placed) break;
+      const c = attach ? counter : undefined;
+      const lo = c ? Math.max(0.1, c.x - c.w / 2 - (s.kind === "shelves" ? 0.4 : -0.1)) : 0.1;
+      const hi = c ? Math.min(width - 0.1, c.x + c.w / 2 + (s.kind === "shelves" ? 0.4 : -0.1)) : width - 0.1;
+      const span = hi - lo - s.w;
+      if (span < 0) continue;
+      // try positions in a scattered but fixed order
+      const tries = Math.max(1, Math.floor(span / 0.1));
+      const start = c ? Math.floor(tries / 2) : Math.floor(h(200 + k) * tries);
     for (let j = 0; j <= tries; j++) {
-      const t = (start + (fromRight ? -j : j) + (tries + 1) * 4) % (tries + 1);
-      const x = 0.1 + s.w / 2 + (span * t) / tries;
+      const t = c ? (s.kind === "stool" ? j : (start + (j % 2 ? -1 : 1) * Math.ceil(j / 2) + (tries + 1) * 4) % (tries + 1)) : (start + (fromRight ? -j : j) + (tries + 1) * 4) % (tries + 1);
+      const x = lo + s.w / 2 + (span * t) / tries;
       const x0 = x - s.w / 2, x1 = x + s.w / 2;
       if (free(s.row, x0, x1) && clearOf(s, x0, x1) && clearOfBeds(s, x0, x1)) {
         furniture.push({ kind: s.kind, x, w: s.w, h: s.h, row: s.row, variant: h(300 + k) });
         placed = true;
         break;
       }
+    }
     }
     if (!placed && s.need && !force && !furniture.some((f) => f.kind === s.kind)) return null;
   }
@@ -373,11 +382,16 @@ export function posePeople(world: World, layout: RoomLayout): Pose[] {
         continue;
       }
     }
-    // stand in a free stretch of floor
+    // stand in a free stretch of floor: not in front of furniture in that row, not on top of anyone
     let x = layout.width * (0.2 + 0.6 * hash01(p, 5));
-    for (let k = 0; k < 40 && standAt.some((o) => Math.abs(o - x) < 0.6); k++) x = 0.4 + ((x + 0.67) % Math.max(0.1, layout.width - 0.8));
+    let row: Row = hash01(p, 6) < 0.5 ? "front" : "mid";
+    const blocked = (x: number, row: Row) => standAt.some((o) => Math.abs(o - x) < 0.6) || layout.furniture.some((f) => f.row === row && Math.abs(f.x - x) < f.w / 2 + 0.25);
+    for (let k = 0; k < 80 && blocked(x, row); k++) {
+      x = 0.4 + ((x + 0.37) % Math.max(0.1, layout.width - 0.8));
+      if (k === 40) row = row === "front" ? "mid" : "front";
+    }
     standAt.push(x);
-    poses.push({ person: p, kind: "stand", x, row: hash01(p, 6) < 0.5 ? "front" : "mid", facing: hash01(p, 8) < 0.5 ? 1 : -1 });
+    poses.push({ person: p, kind: "stand", x, row, facing: hash01(p, 8) < 0.5 ? 1 : -1 });
   }
   return poses;
 }

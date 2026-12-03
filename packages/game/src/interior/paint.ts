@@ -1,6 +1,7 @@
 import type { Person } from "@loose-ends/sim";
 import { add, COAT_COLORS, hash01, mix, PALETTE, rgb, scale, type RGB } from "@loose-ends/render";
 import type { Decor, Furn, Opening, Pose, RoomLayout } from "./layout";
+import { drawFigure, hairColour } from "./figure";
 
 /**
  * Paints a room side-on, as in apartment.png / bar.png / office.png: a back wall, floor,
@@ -26,6 +27,8 @@ export interface RoomScene {
   time: number;
   people: { pose: Pose; person: Person; activity: string; asleep: boolean; indoorsAtHome: boolean }[];
   hover: number | null;
+  /** Where along the room the camera looks (metres), for the full-screen view. */
+  focusX?: number;
   /** 0 a small cell, 1 medium, 2 full screen. */
   detail: 0 | 1 | 2;
   seed: number;
@@ -34,7 +37,7 @@ export interface RoomScene {
 export interface PaintResult { hits: { person: number; x0: number; y0: number; x1: number; y1: number }[] }
 
 const EYE = 1.6;
-const ROW_D: Record<string, number> = { back: 0.04, mid: 1.3, front: 2.5 };
+const ROW_D: Record<string, number> = { back: 0.04, mid: 1.05, front: 2.0 };
 const DEPTH: Partial<Record<Furn["kind"], number>> = {
   bed: 1.0, nightstand: 0.42, wardrobe: 0.6, dresser: 0.5, chair: 0.45, armchair: 0.8, sofa: 0.85, sidetable: 0.42, radio: 0.4,
   bookcase: 0.35, coffeetable: 0.55, stove: 0.6, sink: 0.6, icebox: 0.6, table: 0.8, tub: 0.75, basin: 0.45, toilet: 0.6,
@@ -54,18 +57,21 @@ const HAIR: Record<string, RGB> = {
 export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number, sc: RoomScene): PaintResult {
   const L = sc.layout;
   const hits: PaintResult["hits"] = [];
-  // fit the back wall: leave room for floor and walls in perspective
-  const k = Math.min((rw * 0.8) / L.width, (rh * 0.6) / L.height);
+  const stage = sc.detail === 2;
+  // full screen: framed close like apartment.png — the back wall runs from the floor about
+  // three quarters down to just past the top, the camera stands in the room and the
+  // nearest things are cropped by the frame. Small cells fit the whole room.
+  const k = stage ? (rh * 0.75) / L.height : Math.min((rw * 0.8) / L.width, (rh * 0.6) / L.height);
   const cx = rx + rw / 2;
-  const backW = L.width * k;
-  const bx0 = cx - backW / 2;
-  const yb = ry + rh * 0.08 + L.height * k + (rh * 0.6 - L.height * k) * 0.55;
+  const viewHalf = rw / (2 * k);
+  const camX = !stage || L.width <= viewHalf * 2 * 0.92 ? L.width / 2 : Math.max(viewHalf * 0.8, Math.min(L.width - viewHalf * 0.8, sc.focusX ?? L.width / 2));
+  const yb = stage ? ry + rh * 0.77 : ry + rh * 0.08 + L.height * k + (rh * 0.6 - L.height * k) * 0.55;
   const vpY = yb - EYE * k;
   const sb = (ry + rh - vpY) / (EYE * k); // scale where the floor meets the bottom edge
-  const Dc = (4.6 * sb) / Math.max(0.05, sb - 1); // camera distance from the back wall
+  const Dc = ((stage ? 2.9 : 4.6) * sb) / Math.max(0.05, sb - 1); // camera distance from the back wall
   const P = (X: number, Z: number, D: number): [number, number] => {
     const s = Dc / Math.max(0.3, Dc - D);
-    return [cx + (X - L.width / 2) * k * s, vpY + (EYE - Z) * k * s];
+    return [cx + (X - camX) * k * s, vpY + (EYE - Z) * k * s];
   };
   const S = (D: number) => (Dc / Math.max(0.3, Dc - D)) * k; // px per metre at depth D
   const fine = sc.detail >= 1;
@@ -76,19 +82,26 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   // amount of light at a point along the wall: lamps when on, else the window's glow
   const windows = L.openings.filter((o) => o.kind === "window");
   const outsideGlow = sc.night > 0.5 ? (sc.neon ? 0.3 : sc.lamps ? 0.22 : 0.12) : 0.55 + 0.35 * (1 - sc.fog / 100);
-  const lightAt = (X: number): number => {
+  // light falls off in three dimensions from each lamp (hung below the ceiling, a metre
+  // out from the back wall) and from each window; corners stay near black
+  const lampZ = L.height - 0.8;
+  let LZ = 1.2, LD = 0.6; // where the thing being shaded is, set by the drawers below
+  const lightAt = (X: number, Z = LZ, D = LD): number => {
     let v = 0;
-    if (sc.lit) for (const l of L.lamps) v = Math.max(v, Math.exp(-(((X - l.x) / 3.2) ** 2)));
-    for (const w of windows) v = Math.max(v, outsideGlow * Math.exp(-(((X - w.x) / 2.6) ** 2)));
-    // lit rooms keep deep shadow between the lamps, as in the references
-    return sc.lit ? 0.3 + 0.78 * v : 0.3 + 0.75 * v;
+    if (sc.lit) for (const l of L.lamps) v += Math.exp(-(((X - l.x) ** 2 + ((Z - lampZ) * 1.15) ** 2 + ((D - 0.9) * 0.8) ** 2) / 5.0));
+    for (const w of windows) v += outsideGlow * 0.8 * Math.exp(-(((X - w.x) ** 2 + ((Z - 1.4) * 1.3) ** 2 + (D * 0.7) ** 2) / 3.2));
+    if (sc.lit) v += 0.08; // light bouncing about the room
+    // daylight fills a room with windows even when the lamps are off
+    const day = windows.length ? (1 - sc.night) * (0.45 - sc.fog / 400) : 0;
+    return Math.min(1.25, (sc.lit ? 0.06 : 0.16) + day + v);
   };
-  const warm: RGB = sc.lit ? [255, 196, 130] : sc.night > 0.5 ? (sc.neon ? mix(sc.neon, [120, 140, 190], 0.5) : [120, 140, 190]) : [210, 214, 220];
+  const warm: RGB = sc.lit ? [255, 190, 120] : sc.night > 0.5 ? (sc.neon ? mix(sc.neon, [110, 130, 190], 0.45) : [110, 130, 190]) : [214, 218, 224];
+  const shadowC: RGB = [8, 10, 18];
   const tone = (c: RGB, X: number, extra = 1): RGB => {
-    const l = Math.min(1.15, lightAt(X) * extra);
-    const tinted = mix(c, mix(c, warm, 0.5), sc.lit ? 0.35 : 0.25);
-    const lit = scale(tinted, 0.25 + 0.95 * l);
-    return mix(lit, [14, 16, 26], (1 - l) * (sc.lit ? 0.35 : 0.6));
+    const l = Math.min(1.3, lightAt(X) * extra);
+    const tinted = mix(c, mix(c, warm, 0.6), Math.min(1, l) * (sc.lit ? 0.45 : 0.3));
+    const lit = scale(tinted, 0.2 + 1.05 * l);
+    return mix(lit, shadowC, Math.max(0, 1 - l) * 0.75);
   };
 
   ctx.save();
@@ -112,19 +125,39 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
       ctx.stroke();
     }
   };
-  ctx.fillStyle = rgb(tone(scale(L.wall.color, 0.5), L.width / 2, 0.6));
+  ctx.fillStyle = rgb(shadowC);
   ctx.fillRect(rx, ry, rw, rh);
-  const wallTone = (X: number, side = 1) => tone(scale(L.wall.color, side), X);
-  // ceiling
-  poly([P(0, L.height, 0), P(L.width, L.height, 0), far(L.width, L.height), far(0, L.height)], rgb(scale(tone([70, 66, 62], L.width / 2, 0.8), 0.7)));
-  // side walls
-  poly([P(0, 0, 0), P(0, L.height, 0), far(0, L.height), far(0, 0)], rgb(wallTone(0.5, 0.72)));
-  poly([P(L.width, 0, 0), P(L.width, L.height, 0), far(L.width, L.height), far(L.width, 0)], rgb(wallTone(L.width - 0.5, 0.62)));
-  // back wall in vertical strips so the light falls across it
-  const strips = fine ? Math.max(8, Math.round(L.width * 3)) : 6;
+  const wallTone = (X: number, side = 1, Z = 1.4, D = 0) => ((LZ = Z), (LD = D), tone(scale(L.wall.color, side), X));
+  /** A wall-like quad lit top to bottom: a gradient through the light at three heights. */
+  const litQuad = (pts: [number, number][], c: RGB, X: number, D: number, z0: number, z1: number) => {
+    const top = Math.min(...pts.map((p) => p[1])), bot = Math.max(...pts.map((p) => p[1]));
+    const g = ctx.createLinearGradient(0, top, 0, bot);
+    const zs = [z1, (z1 + z0) / 2 + (lampZ - (z1 + z0) / 2) * 0.3, z0];
+    zs.forEach((z, i) => {
+      LZ = z;
+      LD = D;
+      g.addColorStop(i / 2, rgb(tone(c, X)));
+    });
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+  };
+  // ceiling, dark: the lamps throw their light down
+  poly([P(0, L.height, 0), P(L.width, L.height, 0), far(L.width, L.height), far(0, L.height)], rgb(mix(shadowC, scale(L.wall.color, 0.5), sc.lit ? 0.35 : 0.15)));
+  // side walls, in strips toward us
+  for (const [xw, sh] of [[0, 0.72], [L.width, 0.6]] as const) {
+    for (let i = 0; i < 6; i++) {
+      const d0 = (Math.min(Dmax, 5.5) * i) / 6, d1 = (Math.min(Dmax, 5.5) * (i + 1)) / 6;
+      litQuad([P(xw, 0, d0), P(xw, L.height, d0), P(xw, L.height, d1), P(xw, 0, d1)], scale(L.wall.color, sh), xw, (d0 + d1) / 2, 0, L.height);
+    }
+  }
+  // back wall in vertical strips so the light falls across and down it
+  const strips = fine ? Math.max(8, Math.round(L.width * 4)) : 6;
   for (let i = 0; i < strips; i++) {
     const x0 = (L.width * i) / strips, x1 = (L.width * (i + 1)) / strips + 0.01;
-    poly([P(x0, 0, 0), P(x1, 0, 0), P(x1, L.height, 0), P(x0, L.height, 0)], rgb(wallTone((x0 + x1) / 2)));
+    litQuad([P(x0, 0, 0), P(x1, 0, 0), P(x1, L.height, 0), P(x0, L.height, 0)], L.wall.color, (x0 + x1) / 2, 0, 0, L.height);
   }
   if (fine) wallPattern();
   // skirting and picture rail
@@ -161,7 +194,7 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
         gd = atTable ? ROW_D[f.row]! + (DEPTH[f.kind] ?? 0.5) * 0.5 : ROW_D[f.row]! + (DEPTH[f.kind] ?? 0.5) * 0.45;
       }
     } else if (pose.kind === "work") (d = Math.max(0.6, ROW_D[pose.row === "back" ? "mid" : pose.row]! - 0.35)), (gd = d);
-    else (d = ROW_D[pose.row]! + 0.6), (gd = d);
+    else (d = ROW_D[pose.row]! + 0.45), (gd = d);
     items.push({ d, draw: () => drawPerson(who, gd, f) });
   }
   items.sort((a, b) => a.d - b.d);
@@ -248,6 +281,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   // =========================================================================================
 
   function band(z0: number, z1: number, c: RGB): void {
+    LZ = 1.3;
+    LD = 0;
     for (let i = 0; i < 6; i++) {
       const x0 = (L.width * i) / 6, x1 = (L.width * (i + 1)) / 6 + 0.01;
       poly([P(x0, z0, 0.01), P(x1, z0, 0.01), P(x1, z1, 0.01), P(x0, z1, 0.01)], rgb(tone(c, (x0 + x1) / 2)));
@@ -263,20 +298,30 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
     ctx.clip();
     if (kind === "paper") {
       // a small repeating motif, slightly darker than the paper
-      const step = 0.45;
+      const step = 0.42;
       for (let X = step / 2; X < L.width; X += step) {
-        for (let Z = 0.4; Z < L.height - 0.5; Z += step * 1.2) {
-          const off = (Math.round(Z / (step * 1.2)) % 2) * step / 2;
+        for (let Z = 0.4; Z < L.height - 0.5; Z += step * 1.25) {
+          const off = (Math.round(Z / (step * 1.25)) % 2) * step / 2;
           const p = P(X + off, Z, 0);
-          const s = k * 0.07;
-          ctx.fillStyle = rgb(scale(wallTone(X + off), L.wall.pattern === 0 ? 0.86 : 1.1), 0.7);
+          const s = k * 0.075;
+          ctx.fillStyle = rgb(scale(wallTone(X + off, 1, Z), L.wall.pattern < 2 ? 0.8 : 1.14), 0.75);
           ctx.beginPath();
           if (L.wall.pattern % 2 === 0) {
-            ctx.moveTo(p[0], p[1] - s);
-            ctx.lineTo(p[0] + s * 0.6, p[1]);
-            ctx.lineTo(p[0], p[1] + s);
-            ctx.lineTo(p[0] - s * 0.6, p[1]);
-          } else ctx.rect(p[0] - s * 0.1, p[1] - s, s * 0.2, s * 2);
+            // a fleur motif: a tall centre petal, two curling side petals, a band
+            ctx.moveTo(p[0], p[1] - s * 1.4);
+            ctx.quadraticCurveTo(p[0] + s * 0.5, p[1] - s * 0.4, p[0], p[1] + s * 0.2);
+            ctx.quadraticCurveTo(p[0] - s * 0.5, p[1] - s * 0.4, p[0], p[1] - s * 1.4);
+            ctx.moveTo(p[0] - s * 0.1, p[1] - s * 0.1);
+            ctx.quadraticCurveTo(p[0] - s * 1.0, p[1] - s * 0.9, p[0] - s * 0.9, p[1] + s * 0.1);
+            ctx.quadraticCurveTo(p[0] - s * 0.6, p[1] - s * 0.3, p[0] - s * 0.1, p[1] + s * 0.15);
+            ctx.moveTo(p[0] + s * 0.1, p[1] - s * 0.1);
+            ctx.quadraticCurveTo(p[0] + s * 1.0, p[1] - s * 0.9, p[0] + s * 0.9, p[1] + s * 0.1);
+            ctx.quadraticCurveTo(p[0] + s * 0.6, p[1] - s * 0.3, p[0] + s * 0.1, p[1] + s * 0.15);
+            ctx.rect(p[0] - s * 0.45, p[1] + s * 0.2, s * 0.9, s * 0.16);
+            ctx.moveTo(p[0], p[1] + s * 0.4);
+            ctx.lineTo(p[0] + s * 0.2, p[1] + s * 0.8);
+            ctx.lineTo(p[0] - s * 0.2, p[1] + s * 0.8);
+          } else ctx.rect(p[0] - s * 0.12, p[1] - s * 1.6, s * 0.24, s * 3.2);
           ctx.fill();
         }
       }
@@ -319,10 +364,16 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
 
   function floorPaint(): void {
     const base: RGB = L.floor === "boards" ? WOOD[Math.floor(hash01(L.room, 4) * WOOD.length)]! : L.floor === "tile" ? [120, 118, 110] : L.floor === "carpet" ? [96, 44, 40] : [80, 80, 82];
-    const n = fine ? 10 : 3;
+    // a grid of tiles, each lit where it lies
+    const n = fine ? 12 : 3, m = fine ? Math.max(8, Math.round(L.width * 2)) : 4;
     for (let i = 0; i < n; i++) {
       const d0 = (Dmax * i) / n, d1 = (Dmax * (i + 1)) / n;
-      poly([P(-2, 0, d0), P(L.width + 2, 0, d0), P(L.width + 2, 0, d1), P(-2, 0, d1)], rgb(tone(scale(base, 0.85 + 0.15 * (i / n)), L.width / 2, 0.85 + 0.3 * (i / n))));
+      for (let j = 0; j < m; j++) {
+        const x0 = -2 + ((L.width + 4) * j) / m, x1 = -2 + ((L.width + 4) * (j + 1)) / m + 0.02;
+        LZ = 0;
+        LD = (d0 + d1) / 2;
+        poly([P(x0, 0, d0), P(x1, 0, d0), P(x1, 0, d1 + 0.02), P(x0, 0, d1 + 0.02)], rgb(tone(base, (x0 + x1) / 2)));
+      }
     }
     // light pools on the floor under the lamps
     if (!fine) return;
@@ -363,6 +414,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   }
 
   function drawWindow(o: Opening): void {
+    LZ = 1.3;
+    LD = 0;
     const x0 = o.x - o.w / 2, x1 = o.x + o.w / 2;
     const a = P(x0, o.z1, 0), b = P(x1, o.z0, 0);
     const W = b[0] - a[0], H = b[1] - a[1];
@@ -469,6 +522,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   }
 
   function drawDoor(o: Opening): void {
+    LZ = 1.3;
+    LD = 0;
     const x0 = o.x - o.w / 2, x1 = o.x + o.w / 2;
     const fr = P(x0 - 0.08, o.z1 + 0.1, 0), fb = P(x1 + 0.08, 0, 0);
     ctx.fillStyle = rgb(tone([70, 52, 40], o.x));
@@ -493,6 +548,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   }
 
   function drawDecor(d: Decor): void {
+    LZ = 1.3;
+    LD = 0;
     const a = P(d.x - d.w / 2, d.z1, 0.02), b = P(d.x + d.w / 2, d.z0, 0.02);
     const W = b[0] - a[0], H = b[1] - a[1];
     const t = (c: RGB) => rgb(tone(c, d.x));
@@ -601,8 +658,10 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   /** A box from X0..X1, Z0..Z1, D0..D1, drawn as front, top and the side facing the eye. */
   function box(X0: number, X1: number, Z0: number, Z1: number, D0: number, D1: number, c: RGB, outline = true): void {
     const X = (X0 + X1) / 2;
+    LZ = (Z0 + Z1) / 2;
+    LD = D1;
     const front = [P(X0, Z0, D1), P(X1, Z0, D1), P(X1, Z1, D1), P(X0, Z1, D1)] as [number, number][];
-    const sideX = X1 < L.width / 2 ? X1 : X0 > L.width / 2 ? X0 : null;
+    const sideX = X1 < camX ? X1 : X0 > camX ? X0 : null;
     if (sideX !== null) poly([P(sideX, Z0, D0), P(sideX, Z0, D1), P(sideX, Z1, D1), P(sideX, Z1, D0)], rgb(tone(scale(c, 0.68), X)), outline && fine);
     if (Z1 < EYE) poly([P(X0, Z1, D0), P(X1, Z1, D0), P(X1, Z1, D1), P(X0, Z1, D1)], rgb(tone(scale(c, 1.22), X, 1.05)), outline && fine);
     else poly([P(X0, Z0, D0), P(X1, Z0, D0), P(X1, Z0, D1), P(X0, Z0, D1)], rgb(tone(scale(c, 0.5), X)), false);
@@ -643,6 +702,31 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
         const cover: RGB = poor ? [120, 70, 60] : ([[110, 40, 44], [60, 70, 96], [140, 120, 90]] as RGB[])[Math.floor(f.variant * 3)]!;
         const messy = L.clutter > 0.55;
         box(X0 + 0.65, X1 - 0.05, 0.42, messy ? 0.62 : 0.56, D0 + 0.02, D1 + 0.04, cover);
+        // the sheet hanging over the side, and folds in the blanket
+        LZ = 0.4;
+        const sh0 = P(X0 + 0.6, 0.5, D1 + 0.05), sh1 = P(X1 - 0.1, 0.5, D1 + 0.05), sh2 = P(X1 - 0.2, 0.2, D1 + 0.06), sh3 = P(X0 + 0.75, 0.24, D1 + 0.06);
+        ctx.fillStyle = rgb(tone(poor ? [176, 170, 154] : [204, 200, 190], f.x));
+        ctx.beginPath();
+        ctx.moveTo(sh0[0], sh0[1]);
+        ctx.lineTo(sh1[0], sh1[1]);
+        ctx.lineTo(sh2[0], sh2[1]);
+        for (let i = 1; i < 6; i++) { const q = P(X1 - 0.2 - ((f.w - 0.95) * i) / 6, 0.2 + (i % 2) * 0.06, D1 + 0.06); ctx.lineTo(q[0], q[1]); }
+        ctx.lineTo(sh3[0], sh3[1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = inkW;
+        ctx.stroke();
+        if (fine) {
+          ctx.strokeStyle = rgb(tone(scale(cover, 0.6), f.x));
+          ctx.beginPath();
+          for (let i = 0; i < 4; i++) {
+            const a = P(X0 + 0.8 + i * 0.3, messy ? 0.6 : 0.55, D0 + 0.2), b = P(X0 + 1.0 + i * 0.3, 0.5, D1 + 0.04);
+            ctx.moveTo(a[0], a[1]);
+            ctx.lineTo(b[0], b[1]);
+          }
+          ctx.stroke();
+        }
         if (!poor) box(X1 - 0.08, X1, 0, 0.7, D0, D1, frame);
         break;
       }
@@ -676,20 +760,81 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
         }
         break;
       }
-      case "chair": case "deskchair": case "stool": {
-        const c: RGB = f.kind === "deskchair" ? [60, 46, 36] : f.kind === "stool" ? [110, 40, 36] : wood;
-        const seat = f.kind === "stool" ? 0.76 : 0.46;
-        legs(X0 + 0.04, X1 - 0.04, seat - 0.04, D0, D1, scale(c, 0.8), 0.04);
+      case "chair": case "deskchair": {
+        const c: RGB = f.kind === "deskchair" ? [70, 50, 38] : wood;
+        const seat = 0.46;
+        // the back: two posts, a curved top rail and slats, as in apartment.png
+        box(X0 + 0.02, X0 + 0.06, 0, f.h, D0, D0 + 0.04, scale(c, 0.9), true);
+        box(X1 - 0.06, X1 - 0.02, 0, f.h, D0, D0 + 0.04, scale(c, 0.9), true);
+        box(X0 + 0.02, X1 - 0.02, f.h - 0.12, f.h, D0, D0 + 0.04, c, true);
+        if (f.kind === "chair") for (let i = 1; i <= 3; i++) { const x = X0 + 0.06 + ((f.w - 0.12) * i) / 4; box(x - 0.015, x + 0.015, seat + 0.03, f.h - 0.1, D0 + 0.005, D0 + 0.03, scale(c, 0.85), false); }
+        else box(X0 + 0.05, X1 - 0.05, seat + 0.1, f.h - 0.1, D0, D0 + 0.05, [96, 40, 34], true);
+        box(X0 + 0.04, X0 + 0.08, 0, seat - 0.04, D1 - 0.05, D1 - 0.01, scale(c, 0.8), false);
+        box(X1 - 0.08, X1 - 0.04, 0, seat - 0.04, D1 - 0.05, D1 - 0.01, scale(c, 0.8), false);
         box(X0, X1, seat - 0.05, seat, D0, D1, c);
-        if (f.kind !== "stool") box(X0, X1, seat, f.h, D0, D0 + 0.05, c);
+        break;
+      }
+      case "stool": {
+        // a bar stool: chrome legs, a round red seat
+        const seat = 0.76;
+        ctx.strokeStyle = rgb(tone([170, 170, 176], f.x));
+        ctx.lineWidth = Math.max(1, S(D1) * 0.025);
+        const mid = (D0 + D1) / 2;
+        const top = P(f.x, seat - 0.05, mid);
+        ctx.beginPath();
+        for (const [dx, dd] of [[-0.15, 0.12], [0.15, 0.12], [-0.12, -0.1], [0.12, -0.1]] as const) {
+          const b = P(f.x + dx, 0, mid + dd);
+          ctx.moveTo(top[0], top[1]);
+          ctx.lineTo(b[0], b[1]);
+        }
+        const r0 = P(f.x - 0.14, 0.3, mid + 0.1), r1 = P(f.x + 0.14, 0.3, mid + 0.1);
+        ctx.moveTo(r0[0], r0[1]);
+        ctx.lineTo(r1[0], r1[1]);
+        ctx.stroke();
+        const sp = P(f.x, seat, mid), sr = S(mid) * 0.2;
+        ctx.fillStyle = rgb(tone([70, 26, 24], f.x));
+        ctx.fillRect(sp[0] - sr, sp[1], sr * 2, sr * 0.45);
+        ctx.fillStyle = rgb(tone([130, 44, 38], f.x));
+        ctx.beginPath();
+        ctx.ellipse(sp[0], sp[1], sr, sr * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = inkW;
+        ctx.stroke();
         break;
       }
       case "armchair": case "sofa": case "booth": {
         const c: RGB = f.kind === "booth" ? [110, 40, 40] : ([[110, 46, 44], [70, 80, 66], [120, 100, 76], [72, 66, 90]] as RGB[])[Math.floor(f.variant * 4)]!;
-        box(X0, X1, 0.05, 0.42, D0, D1, c);
-        box(X0, X1, 0.42, f.h, D0, D0 + 0.22, scale(c, 0.95));
-        box(X0, X0 + 0.16, 0.42, 0.64, D0, D1, scale(c, 1.05));
-        box(X1 - 0.16, X1, 0.42, 0.64, D0, D1, scale(c, 1.05));
+        const worn = L.means === "poor" ? 0.85 : 1;
+        // back with a rounded top, seat cushions, rolled arms, short feet
+        box(X0, X1, 0.42, f.h - 0.08, D0, D0 + 0.22, scale(c, 0.92 * worn));
+        LZ = f.h;
+        const t0 = P(X0 + 0.04, f.h - 0.08, D0 + 0.11), t1 = P(X1 - 0.04, f.h - 0.08, D0 + 0.11);
+        ctx.fillStyle = rgb(tone(scale(c, 1.05 * worn), f.x));
+        ctx.beginPath();
+        ctx.moveTo(t0[0], t0[1]);
+        ctx.quadraticCurveTo((t0[0] + t1[0]) / 2, t0[1] - S(D0) * 0.16, t1[0], t1[1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = inkW;
+        ctx.stroke();
+        for (const fx of [X0 + 0.04, X1 - 0.08]) box(fx, fx + 0.04, 0, 0.06, D1 - 0.08, D1 - 0.04, [40, 30, 24], false);
+        box(X0, X1, 0.06, 0.3, D0, D1, scale(c, 0.85 * worn));
+        const nC = f.kind === "sofa" ? 2 : 1;
+        for (let i = 0; i < nC; i++) {
+          const a = X0 + 0.14 + ((f.w - 0.28) * i) / nC, b = X0 + 0.14 + ((f.w - 0.28) * (i + 1)) / nC;
+          box(a + 0.01, b - 0.01, 0.3, 0.44, D0 + 0.18, D1 + 0.02, scale(c, 1.05 * worn));
+        }
+        for (const [a, b] of [[X0, X0 + 0.16], [X1 - 0.16, X1]] as const) {
+          box(a, b, 0.3, 0.62, D0, D1, scale(c, worn));
+          const e = P((a + b) / 2, 0.62, D1), r = S(D1) * 0.08;
+          ctx.fillStyle = rgb(tone(scale(c, 1.15 * worn), f.x));
+          ctx.beginPath();
+          ctx.ellipse(e[0], e[1], r, r * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
         break;
       }
       case "table": case "desk": case "coffeetable": case "roundtable": case "workbench": {
@@ -698,8 +843,31 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
         if (f.kind === "desk") {
           box(X0, X0 + 0.45, 0, top - 0.05, D0, D1, scale(c, 0.92));
           box(X1 - 0.45, X1, 0, top - 0.05, D0, D1, scale(c, 0.92));
-        } else legs(X0 + 0.03, X1 - 0.03, top - 0.05, D0 + 0.03, D1 - 0.03, scale(c, 0.8));
-        box(X0, X1, top - 0.05, top, D0, D1, c);
+          if (fine) for (const xx of [X0, X1 - 0.45]) for (let i = 0; i < 3; i++) {
+            const a = P(xx + 0.05, top - 0.12 - i * 0.22, D1 + 0.002), b = P(xx + 0.4, top - 0.3 - i * 0.22, D1 + 0.002);
+            ctx.strokeStyle = rgb(tone(scale(c, 0.6), f.x));
+            ctx.lineWidth = inkW;
+            ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+            const kn = P(xx + 0.225, top - 0.21 - i * 0.22, D1 + 0.002);
+            ctx.fillStyle = rgb(tone([190, 160, 100], f.x));
+            ctx.fillRect(kn[0] - S(D1) * 0.03, kn[1], S(D1) * 0.06, Math.max(1, S(D1) * 0.012));
+          }
+        } else {
+          // tapered legs and an apron under a thick top
+          for (const xx of [X0 + 0.04, X1 - 0.09]) for (const dd of [D0 + 0.04, D1 - 0.09]) box(xx, xx + 0.05, 0, top - 0.05, dd, dd + 0.05, scale(c, 0.8), dd > D0 + 0.1);
+          if (f.kind !== "roundtable") box(X0 + 0.04, X1 - 0.04, top - 0.14, top - 0.05, D0 + 0.04, D1 - 0.04, scale(c, 0.85));
+        }
+        if (f.kind === "roundtable") {
+          const e = P(f.x, top, (D0 + D1) / 2), r = S(D1) * f.w * 0.55;
+          ctx.fillStyle = rgb(tone(scale(c, 0.8), f.x));
+          ctx.fillRect(e[0] - r, e[1], r * 2, S(D1) * 0.05);
+          ctx.fillStyle = rgb(tone(scale(c, 1.2), f.x));
+          ctx.beginPath();
+          ctx.ellipse(e[0], e[1], r, r * 0.22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = ink;
+          ctx.stroke();
+        } else box(X0, X1, top - 0.05, top, D0, D1, c);
         if (fine) tableTop(f, top, D0, D1);
         break;
       }
@@ -774,9 +942,30 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
             if (hash01(L.room, i, j, f.x * 10) < 0.15) continue;
             const x = X0 + 0.08 + ((f.w - 0.16) * j) / n;
             const hgt = (z2 - z) * (0.55 + 0.4 * hash01(i, j, 3));
-            const bottles = L.type === "barroom" || L.type === "diningroom" || L.type === "cellar";
-            const c: RGB = bottles ? ([[90, 120, 70], [150, 96, 40], [70, 50, 40], [170, 150, 110]] as RGB[])[(i + j) % 4]! : L.type === "records" || L.type === "archive" ? [176, 160, 120] : ([[120, 40, 36], [60, 70, 90], [130, 110, 70], [70, 90, 60], [150, 140, 110]] as RGB[])[(i * 3 + j) % 5]!;
-            box(x, x + (f.w - 0.16) / n * 0.8, z, z + hgt, D1 - 0.3, D1 - 0.08, c, false);
+            const bottles = L.type === "barroom" || L.type === "diningroom" || L.type === "cellar" || L.type === "dancefloor";
+            const c: RGB = bottles ? ([[90, 120, 70], [150, 96, 40], [70, 50, 40], [170, 150, 110], [60, 90, 80]] as RGB[])[(i * 2 + j) % 5]! : L.type === "records" || L.type === "archive" ? [176, 160, 120] : ([[120, 40, 36], [60, 70, 90], [130, 110, 70], [70, 90, 60], [150, 140, 110]] as RGB[])[(i * 3 + j) % 5]!;
+            if (bottles) {
+              // a bottle: body, shoulder, neck, with a glint
+              const bw = ((f.w - 0.16) / n) * 0.7, bh = (z2 - z) * (0.75 + 0.2 * hash01(i, j, 5));
+              LZ = z + bh / 2;
+              const b0 = P(x, z, D1 - 0.12), b1 = P(x + bw, z + bh * 0.62, D1 - 0.12), nk = P(x + bw * 0.35, z + bh, D1 - 0.12), nk2 = P(x + bw * 0.65, z + bh * 0.62, D1 - 0.12);
+              ctx.fillStyle = rgb(tone(c, x));
+              ctx.beginPath();
+              ctx.moveTo(b0[0], b0[1]);
+              ctx.lineTo(b1[0], b0[1]);
+              ctx.lineTo(b1[0], b1[1]);
+              ctx.lineTo(nk2[0], b1[1] - (b0[1] - b1[1]) * 0.25);
+              ctx.lineTo(nk2[0], nk[1]);
+              ctx.lineTo(nk[0], nk[1]);
+              ctx.lineTo(nk[0], b1[1] - (b0[1] - b1[1]) * 0.25);
+              ctx.lineTo(b0[0], b1[1]);
+              ctx.closePath();
+              ctx.fill();
+              if (sc.lit) {
+                ctx.fillStyle = "rgba(255,230,180,0.45)";
+                ctx.fillRect(b0[0] + (b1[0] - b0[0]) * 0.2, b1[1] + (b0[1] - b1[1]) * 0.15, Math.max(1, (b1[0] - b0[0]) * 0.15), (b0[1] - b1[1]) * 0.6);
+              }
+            } else box(x, x + (f.w - 0.16) / n * 0.8, z, z + hgt, D1 - 0.3, D1 - 0.08, c, false);
           }
         }
         break;
@@ -885,6 +1074,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   }
 
   function drawLamp(l: RoomLayout["lamps"][number]): void {
+    LZ = 1.3;
+    LD = 0;
     const top = P(l.x, L.height, 0.9);
     const drop = l.kind === "chandelier" ? 0.9 : 0.75;
     const p = P(l.x, L.height - drop, 0.9);
@@ -1011,161 +1202,19 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
       if (hover) nameTag(person, p[0], p[1] - hs * 0.4, s);
       return;
     }
-    const sitting = pose.kind === "sit";
-    const seatZ = seatF && (seatF.kind === "stool") ? 0.76 : 0.46;
-    const legLen = hgt * 0.47;
-    const hip = sitting ? seatZ + 0.05 : legLen;
-    const shoulder = hip + hgt * 0.31;
-    headZ = shoulder + hgt * 0.13;
-    const hw = bw / 2;
-    // legs
-    if (sitting) {
-      // thighs come toward us, shins drop to the floor
-      const knee = P(X, seatZ, D + 0.42);
-      const ks = S(D + 0.42);
-      for (const side of [-1, 1]) {
-        const kx = knee[0] + side * ks * 0.09;
-        fillInk([[at(side * 0.03, hip)[0], at(0, hip)[1]], [at(side * 0.17, hip)[0], at(0, hip)[1]], [kx + side * ks * 0.07, knee[1]], [kx - side * ks * 0.07, knee[1]]], trousers);
-        const foot = P(X + side * 0.1, 0, D + 0.45);
-        fillInk([[kx - ks * 0.06, knee[1]], [kx + ks * 0.06, knee[1]], [foot[0] + ks * 0.05, foot[1]], [foot[0] - ks * 0.05, foot[1]]], trousers);
-        fillInk([[foot[0] - ks * 0.07, foot[1] - ks * 0.04], [foot[0] + ks * 0.08, foot[1] - ks * 0.04], [foot[0] + ks * 0.09, foot[1]], [foot[0] - ks * 0.07, foot[1]]], [24, 20, 18]);
-      }
-    } else {
-      const stance = pose.kind === "work" ? 0.07 : 0.09;
-      for (const side of [-1, 1]) {
-        if (female && !who.indoorsAtHome) {
-          fillInk([at(side * stance - 0.035, legLen * 0.45), at(side * stance + 0.035, legLen * 0.45), at(side * stance + 0.03, 0.06), at(side * stance - 0.03, 0.06)], skin);
-        } else fillInk([at(side * 0.02, hip), at(side * (stance + 0.08), hip), at(side * (stance + 0.05), 0.06), at(side * (stance - 0.05), 0.06)], trousers);
-        fillInk([at(side * stance - 0.07, 0.07), at(side * stance + 0.08, 0.07), at(side * stance + 0.09, 0), at(side * stance - 0.07, 0)], [24, 20, 18]);
-      }
-    }
-    // body: a coat to the knee outdoors, a dress, or shirt and trousers at home
-    const hemZ = sitting ? hip - 0.02 : who.indoorsAtHome && !female ? hip - 0.06 : female ? legLen * 0.5 : legLen * 0.62;
-    const flare = female ? 0.07 : 0.02;
-    // sloped shoulders, a chest, a waist and the hem
-    const waistZ = Math.max(hemZ + 0.05, hip + 0.1);
-    part([
-      at(-0.07, shoulder + 0.03), at(-hw * 0.92, shoulder - 0.04), at(-hw, shoulder - 0.16), at(-hw * 0.84, waistZ), at(-hw * 0.9 - flare, hemZ),
-      at(hw * 0.9 + flare, hemZ), at(hw * 0.84, waistZ), at(hw, shoulder - 0.16), at(hw * 0.92, shoulder - 0.04), at(0.07, shoulder + 0.03),
-    ], top);
-    if (!who.indoorsAtHome && !female && !sitting && /trench|coat|mac/.test(ap.coat)) {
-      // a belted coat
-      fillInk([at(-hw * 0.86, waistZ + 0.06), at(hw * 0.86, waistZ + 0.06), at(hw * 0.86, waistZ + 0.01), at(-hw * 0.86, waistZ + 0.01)], scale(top, 0.75));
-    }
-    // shading plane on the side away from the light
-    const lightSide = (() => { let best = L.width / 2, bd = 1e9; for (const l of L.lamps) if (Math.abs(l.x - X) < bd) (bd = Math.abs(l.x - X), (best = l.x)); return best < X ? -1 : 1; })();
-    path([at(-lightSide * hw, shoulder), at(-lightSide * hw * 0.35, shoulder), at(-lightSide * hw * 0.3, hemZ), at(-lightSide * (hw * 0.9 + flare), hemZ)]);
-    ctx.fillStyle = rgb([0, 0, 0], 0.22);
-    ctx.fill();
-    if (who.indoorsAtHome && !female) {
-      // braces and a tie, as in apartment.png
-      ctx.strokeStyle = T([40, 34, 30]);
-      ctx.lineWidth = Math.max(1, s * 0.025);
-      ctx.beginPath();
-      for (const side of [-1, 1]) {
-        const a = at(side * hw * 0.5, shoulder), b = at(side * hw * 0.45, hip);
-        ctx.moveTo(a[0], a[1]);
-        ctx.lineTo(b[0], b[1]);
-      }
-      ctx.stroke();
-      fillInk([at(-0.025, shoulder - 0.02), at(0.025, shoulder - 0.02), at(0.02, shoulder - 0.3), at(0, shoulder - 0.34), at(-0.02, shoulder - 0.3)], [60, 40, 40]);
-    } else if (!female) {
-      // lapels
-      fillInk([at(-0.09, shoulder), at(0, shoulder - 0.22), at(-0.04, shoulder - 0.02)], scale(top, 0.8));
-      fillInk([at(0.09, shoulder), at(0, shoulder - 0.22), at(0.04, shoulder - 0.02)], scale(top, 0.8));
-    }
-    // arms: hands on the table when seated at one, by the sides or on the counter otherwise
-    const handZ = sitting ? hip + 0.22 : pose.kind === "work" ? hip + 0.42 : hip - 0.05;
-    for (const side of [-1, 1]) {
-      const sh = at(side * (hw + 0.02), shoulder - 0.03);
-      const hand = sitting || pose.kind === "work" ? at(side * (hw * 0.6), handZ) : at(side * (hw + 0.07), handZ);
-      const elbow = at(side * (hw + 0.07), (shoulder + handZ) / 2 + 0.02);
-      fillInk([[sh[0] - side * s * 0.02, sh[1]], [sh[0] + side * s * 0.06, sh[1] + s * 0.02], [elbow[0] + side * s * 0.04, elbow[1]], [hand[0] + side * s * 0.035, hand[1]], [hand[0] - side * s * 0.035, hand[1]], [elbow[0] - side * s * 0.05, elbow[1]]], top);
-      ctx.fillStyle = T(skin);
-      ctx.beginPath();
-      ctx.ellipse(hand[0], hand[1] + s * 0.03, s * 0.04, s * 0.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // neck and head: an angular jaw, a shadow plane, brows, eyes, nose, mouth
-    fillInk([at(-0.045, shoulder + 0.01), at(0.045, shoulder + 0.01), at(0.04, shoulder + 0.07), at(-0.04, shoulder + 0.07)], scale(skin, 0.85));
-    const hc = at(0, headZ);
-    const hr = s * 0.11;
-    const turn = pose.facing * 0.25;
-    // an angular head: square jaw for men, a narrower chin for women; ears
-    const jw = female ? 0.6 : 0.78, cw2 = female ? 0.16 : 0.32;
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = T(scale(skin, 0.9));
-      ctx.beginPath();
-      ctx.ellipse(hc[0] + side * hr * 0.97, hc[1] + hr * 0.05, hr * 0.14, hr * 0.24, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const face: [number, number][] = [
-      [hc[0] - hr * 0.86, hc[1] - hr * 0.95], [hc[0] + hr * 0.86, hc[1] - hr * 0.95], [hc[0] + hr * 0.95, hc[1] - hr * 0.05],
-      [hc[0] + hr * jw, hc[1] + hr * 0.72], [hc[0] + hr * cw2 + turn * hr * 0.2, hc[1] + hr * 1.08], [hc[0] - hr * cw2 + turn * hr * 0.2, hc[1] + hr * 1.08],
-      [hc[0] - hr * jw, hc[1] + hr * 0.72], [hc[0] - hr * 0.95, hc[1] - hr * 0.05],
-    ];
-    part(face, skin);
-    path([[hc[0] - lightSide * hr * 0.9, hc[1] - hr * 0.5], [hc[0] - lightSide * hr * 0.25, hc[1] - hr * 0.3], [hc[0] - lightSide * hr * 0.1, hc[1] + hr * 1.0], [hc[0] - lightSide * hr * 0.6, hc[1] + hr * 0.9], [hc[0] - lightSide * hr * 0.95, hc[1]]]);
-    ctx.fillStyle = rgb([60, 30, 20], 0.25);
-    ctx.fill();
-    if (fine && s > 30) {
-      const ex = hr * 0.38, ey = hc[1] - hr * 0.12, fx = hc[0] + turn * hr * 0.4;
-      ctx.strokeStyle = T(scale(hair, 0.7));
-      ctx.lineWidth = Math.max(1, hr * 0.12);
-      ctx.beginPath();
-      ctx.moveTo(fx - ex - hr * 0.2, ey - hr * 0.22);
-      ctx.lineTo(fx - ex + hr * 0.18, ey - hr * 0.26);
-      ctx.moveTo(fx + ex - hr * 0.18, ey - hr * 0.26);
-      ctx.lineTo(fx + ex + hr * 0.2, ey - hr * 0.22);
-      ctx.stroke();
-      ctx.fillStyle = who.asleep ? T(scale(skin, 0.6)) : "rgb(20,16,14)";
-      for (const side of [-1, 1]) ctx.fillRect(fx + side * ex - hr * 0.09, ey - hr * 0.04, hr * 0.18, who.asleep ? hr * 0.04 : hr * 0.1);
-      ctx.fillStyle = T(scale(skin, 0.75));
-      ctx.beginPath();
-      ctx.moveTo(fx, ey);
-      ctx.lineTo(fx + turn * hr * 0.4 + hr * 0.12, hc[1] + hr * 0.35);
-      ctx.lineTo(fx - hr * 0.08, hc[1] + hr * 0.38);
-      ctx.fill();
-      ctx.strokeStyle = T([110, 60, 50]);
-      ctx.lineWidth = Math.max(1, hr * 0.08);
-      ctx.beginPath();
-      ctx.moveTo(fx - hr * 0.22, hc[1] + hr * 0.62);
-      ctx.lineTo(fx + hr * 0.22, hc[1] + hr * 0.6);
-      ctx.stroke();
-      if (ap.moustache) {
-        ctx.fillStyle = T(scale(hair, 0.8));
-        ctx.fillRect(fx - hr * 0.3, hc[1] + hr * 0.44, hr * 0.6, hr * 0.12);
-      }
-      if (ap.glasses) {
-        ctx.strokeStyle = "rgb(20,18,16)";
-        ctx.lineWidth = Math.max(1, hr * 0.06);
-        for (const side of [-1, 1]) ctx.strokeRect(fx + side * ex - hr * 0.2, ey - hr * 0.15, hr * 0.4, hr * 0.3);
-      }
-    }
-    // hair, or a hat when out (in a bar, at work in a coat, visiting)
-    const hatOn = ap.hat && !who.indoorsAtHome && pose.kind !== "work";
-    if (hatOn) {
-      const brim = ap.hat === "flat cap" ? 1.1 : 1.6;
-      part([[hc[0] - hr * brim, hc[1] - hr * 0.72], [hc[0] + hr * brim, hc[1] - hr * 0.72], [hc[0] + hr * brim * 0.9, hc[1] - hr * 0.88], [hc[0] - hr * brim * 0.9, hc[1] - hr * 0.88]], scale(coat, 0.55));
-      part([[hc[0] - hr * 0.85, hc[1] - hr * 0.85], [hc[0] + hr * 0.85, hc[1] - hr * 0.85], [hc[0] + hr * 0.7, hc[1] - hr * 1.6], [hc[0] - hr * 0.7, hc[1] - hr * 1.6]], scale(coat, 0.5));
-      ctx.fillStyle = T([30, 26, 24]);
-      ctx.fillRect(hc[0] - hr * 0.84, hc[1] - hr * 1.0, hr * 1.68, hr * 0.15);
-    } else if (ap.hair !== "bald") {
-      if (female) part([[hc[0] - hr * 1.05, hc[1] - hr * 0.9], [hc[0] - hr * 0.6, hc[1] - hr * 1.3], [hc[0] + hr * 0.6, hc[1] - hr * 1.3], [hc[0] + hr * 1.05, hc[1] - hr * 0.9], [hc[0] + hr * 1.15, hc[1] + hr * 0.6], [hc[0] + hr * 0.85, hc[1] + hr * 0.2], [hc[0] + hr * 0.7, hc[1] - hr * 0.6], [hc[0] - hr * 0.7, hc[1] - hr * 0.6], [hc[0] - hr * 0.85, hc[1] + hr * 0.2], [hc[0] - hr * 1.15, hc[1] + hr * 0.6]], hair);
-      else part([[hc[0] - hr * 0.95, hc[1] - hr * 0.35], [hc[0] - hr * 0.9, hc[1] - hr * 1.0], [hc[0] - hr * 0.3, hc[1] - hr * 1.3], [hc[0] + hr * 0.7, hc[1] - hr * 1.2], [hc[0] + hr * 0.98, hc[1] - hr * 0.5], [hc[0] + hr * 0.8, hc[1] - hr * 0.75], [hc[0] - hr * 0.6, hc[1] - hr * 0.8]], hair);
-    }
-    // rim light from the lamp
-    if (sc.lit && fine) {
-      ctx.strokeStyle = rgb([255, 200, 130], 0.45);
-      ctx.lineWidth = Math.max(1, s * 0.012);
-      const a = at(lightSide * hw, shoulder), b = at(lightSide * hw * 0.9, hemZ);
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.stroke();
-    }
-    const topY = hc[1] - hr * (hatOn ? 1.7 : 1.35), footY = P(X, 0, D)[1];
-    hits.push({ person: person.id, x0: hc[0] - hw * s - s * 0.1, y0: topY, x1: hc[0] + hw * s + s * 0.1, y1: footY });
+    // standing, seated or working: the full figure
+    LZ = 1.2;
+    LD = D;
+    const lamp = L.lamps.reduce((b, l) => (Math.abs(l.x - X) < Math.abs(b - X) ? l.x : b), L.width / 2);
+    const lightSide = sc.lit ? (lamp < X ? -1 : 1) : (windows.length ? (windows.reduce((b, w) => (Math.abs(w.x - X) < Math.abs(b - X) ? w.x : b), windows[0]!.x) < X ? -1 : 1) : 1);
+    const feet = P(X, 0, D);
+    const fr = drawFigure(ctx, {
+      person, x: feet[0], y: feet[1], s, pose: pose.kind, facing: pose.facing,
+      atHome: who.indoorsAtHome, asleep: who.asleep, seatZ: seatF && seatF.kind === "stool" ? 0.76 : 0.46, lightSide,
+      back: pose.kind === "sit" && seatF?.kind === "stool",
+      tone: (c) => ((LZ = 1.2), (LD = D), tone(c, X)), rim: sc.lit ? [255, 200, 130] : sc.neon && sc.night > 0.5 ? sc.neon : null, detail: fine,
+    });
+    hits.push({ person: person.id, x0: fr.x0, y0: fr.top, x1: fr.x1, y1: fr.bottom });
     if (hover) {
       // cyan outline round the whole figure, as in bar.png
       ctx.save();
@@ -1173,12 +1222,12 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
       ctx.shadowColor = rgb(PALETTE.cyan);
       ctx.shadowBlur = 10;
       ctx.lineWidth = 1.6;
-      for (const o of outline) {
+      for (const o of fr.outline) {
         path(o);
         ctx.stroke();
       }
       ctx.restore();
-      nameTag(person, hc[0], topY - s * 0.08, s);
+      nameTag(person, (fr.x0 + fr.x1) / 2, fr.top - s * 0.06, s);
     }
   }
 

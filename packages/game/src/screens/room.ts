@@ -17,6 +17,7 @@ export function roomScreen(shell: Shell): Screen {
   let mouse = { x: -1, y: -1 };
   let paint: PaintResult = { hits: [] };
   let time = 0;
+  let focusX = 0, focusRoom = -1;
   let W = 1, H = 1;
 
   function pickRoom(): number {
@@ -50,6 +51,11 @@ export function roomScreen(shell: Shell): Screen {
       ctx.fillStyle = "rgb(8,9,12)";
       ctx.fillRect(0, 0, W, H);
       const sc = sceneFor(live, roomId, 2, time, hover ?? selected);
+      // the camera drifts toward the people in the room
+      const want = sc.people.length ? sc.people.reduce((a, p) => a + p.pose.x, 0) / sc.people.length : sc.layout.width / 2;
+      if (focusRoom !== roomId) (focusRoom = roomId), (focusX = want);
+      focusX += (want - focusX) * Math.min(1, dt * 1.5);
+      sc.focusX = focusX;
       paint = paintRoom(ctx, 0, 0, W, H - 70 * u, sc);
       filmTreatment(ctx, W, H, Math.floor(time * 24), 0.9);
 
