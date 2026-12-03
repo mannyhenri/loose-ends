@@ -135,10 +135,27 @@ all drawn by code in Canvas 2D from the live simulation:
   façades filling the frame; it opens on the tallest, liveliest frontage with people
   passing, ↑/↓ jump to each street's best frontage, Tab turns round onto the same row.
   Lamps, lit windows and neon wash the walls at night.
+- `#building?b=ID` — a building cut open like a doll's house: every floor and every room
+  the simulation gives it (cellars below ground), each painted by the room painter, lit or
+  dark as `lightsOn` says, with the people in it now; neighbours in silhouette with their
+  windows lit floor by floor. From the street: click a building twice, or press E.
+- `#room?room=ID` — inside one room, side-on as in apartment.png / bar.png / office.png:
+  laid out from its type, its windows and doors, and the household's means and habits
+  (worn paper and an iron bed in a poor, untidy flat; panelling and a chandelier where
+  there is money); the view outside its windows at this hour, rain, and the open neon
+  sign nearby in its street-view colour; exactly the people the simulation has there,
+  posed by activity (asleep in bed, behind the counter or desk when working, seated or
+  standing otherwise). Hover a person for a name tag, click for what the sim knows.
+  ← → rooms of the building, ↑ ↓ floors.
+  This pulls an early version of step 27 (interiors) forward; faces are simple until
+  step 26, and simulation objects arrive with step 9.
 - `/viewer.html` — the plain dot-map debug viewer.
 Screenshots: docs/progress/screen-*.jpg. This pulls early versions of steps 18–25 (style,
 camera, lighting, rain, figures) forward in Canvas 2D so steps 0–5 can be seen; the
 guide's WebGL renderer (step 19) and the rest of those steps are still to do.
 Tests: running live leaves the world hash identical to a headless run; travellers are
-always on their real route; every window maps to a room on its floor of that building.
+always on their real route; every window maps to a room on its floor of that building;
+every room of seeds 1 and 2 (2,001 and 1,944) lays out with every window and door, its
+essential furniture, nothing overlapping and no door blocked; the people drawn in a room
+are exactly the people the simulation has there.
 World hashes unchanged (seed 1, 60 days: de9a79fa9c48c2ce).

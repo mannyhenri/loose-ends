@@ -56,7 +56,8 @@ npm workspaces, one package per concern under `packages/`:
 - `npm run headless -- map --seed 1 --out out/city-1.svg` — export the city map.
 - `npm run dev` — open the game in the browser at http://localhost:4747
   (`?seed=N` picks the city, `?t=TICK` the start time; screens `#title`, `#map`,
-  `#street`; the dot-map debug viewer is `/viewer.html`). Screens only read the sim.
+  `#street`, `#building?b=ID`, `#room?room=ID`; the dot-map debug viewer is
+  `/viewer.html`). Screens only read the sim.
 
 ## Determinism conventions
 

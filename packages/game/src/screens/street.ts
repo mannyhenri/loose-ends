@@ -1735,7 +1735,7 @@ export function streetScreen(shell: Shell): Screen {
     const sp = SPEEDS[speedIdx]!.label;
     const hint = follow !== null
       ? `N next person   ·   ESC stop following   ·   SPEED ${sp} [ - / + ]   ·   M map`
-      : `← → walk   ·   ↑ ↓ change street   ·   TAB turn round   ·   N follow someone (${[...live.trips.values()].filter((t) => t.mode === "walk").length} out on foot)   ·   click a person or building   ·   SPEED ${sp} [ - / + ]   ·   SPACE ${live.paused ? "resume" : "pause"}   ·   M map`;
+      : `← → walk   ·   ↑ ↓ change street   ·   TAB turn round   ·   N follow someone (${[...live.trips.values()].filter((t) => t.mode === "walk").length} out on foot)   ·   click a person or building (twice to go in)   ·   E enter   ·   SPEED ${sp} [ - / + ]   ·   SPACE ${live.paused ? "resume" : "pause"}   ·   M map`;
     ctx.font = `${Math.round(13 * u)}px ${FONT.label}`;
     const hw = drawSpacedMeasure(ctx, hint.toUpperCase(), 13 * u * 0.12);
     drawPanel(ctx, (W - hw) / 2 - 22 * u, H - 50 * u, hw + 44 * u, 32 * u, 8 * u);
@@ -1904,6 +1904,8 @@ export function streetScreen(shell: Shell): Screen {
       }
       selected = null;
       const bh = buildingHits.filter((b) => pointIn(p.x, p.y, b.poly)).sort((a, b) => a.depth - b.depth)[0];
+      // a second click on the same building goes inside
+      if (bh && selectedBuilding === bh.id) return shell.go("building", { b: bh.id });
       selectedBuilding = bh ? bh.id : null;
     },
 
@@ -1947,6 +1949,21 @@ export function streetScreen(shell: Shell): Screen {
         case "+": case "=": speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1); break;
         case " ": e.preventDefault(); live.paused = !live.paused; break;
         case "m": shell.go("map"); break;
+        case "e": {
+          // go into the selected building, or the one the camera is looking at
+          let id = selectedBuilding;
+          if (id === null) {
+            const n: [number, number] = [-heading[1] * lookSide, heading[0] * lookSide];
+            const tx = anchor[0] + heading[0] * 30 + n[0] * 12, ty = anchor[1] + heading[1] * 30 + n[1] * 12;
+            let bd = 1e9;
+            for (const b of city.buildings) {
+              const d = Math.hypot((b.x0 + b.x1) / 2 - tx, (b.y0 + b.y1) / 2 - ty);
+              if (d < bd) (bd = d, (id = b.id));
+            }
+          }
+          if (id !== null) shell.go("building", { b: id });
+          break;
+        }
         case "t": shell.go("title"); break;
       }
       void hover;
