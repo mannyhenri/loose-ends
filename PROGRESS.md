@@ -115,10 +115,25 @@ episodes. Seed 3: optional outings 9–20h fall from 50.8/h dry to 17.7/h in hea
 
 
 ### Viewing progress in the browser
-`npm run dev` opens a live viewer at http://localhost:4747 (`?seed=N` for another city).
-It runs the real simulation in the page: the city map, every resident as a dot (walking,
-tram, car, or coloured by activity indoors), day and night from the sun model, street
-lamps, lit windows, rain and fog, a clock, speed controls (5 min/s to 4 h/s), and panels
-for a clicked resident (job, home, where they are now, recent events) or a clicked
-building (who is inside). From now on every step adds its new behaviour to the viewer.
+`npm run dev` opens the game at http://localhost:4747 (`?seed=N` picks the city, `?t=TICK`
+the start time; by default it opens on the first rainy evening of the forecast). Screens,
+all drawn by code in Canvas 2D from the live simulation:
+- `#title` — neon LOOSE ENDS over the seed's own skyline; windows lit from `lightsOn`.
+- `#map` — the travel map: real streets, river, bridges, trams, rail, landmarks, pins,
+  live clock and weather; destinations with travel times worked out from the sim's routes
+  and tram rule, routes drawn along real streets, opening hours from the businesses.
+- `#street` — the street at night or day as in street.png / street-dawn.png: buildings
+  from the city with every window tied to a real room (lit when its light is on, a
+  silhouette when someone awake is in it), shopfronts, awnings, neon on bars/clubs/hotels/
+  diners (on while open), lamps that switch with the sim, sky from the sun's position,
+  sun-cast shadows, rain, fog, wet ground with reflections and ripples, steam grates.
+  Every figure, car and tram is a resident on their real route; coats, hats, height and
+  build come from their description, umbrellas from the sim. Click a person or building
+  for what the sim knows; N follows someone out on foot.
+- `/viewer.html` — the plain dot-map debug viewer.
+Screenshots: docs/progress/screen-*.jpg. This pulls early versions of steps 18–25 (style,
+camera, lighting, rain, figures) forward in Canvas 2D so steps 0–5 can be seen; the
+guide's WebGL renderer (step 19) and the rest of those steps are still to do.
+Tests: running live leaves the world hash identical to a headless run; travellers are
+always on their real route; every window maps to a room on its floor of that building.
 World hashes unchanged (seed 1, 60 days: de9a79fa9c48c2ce).

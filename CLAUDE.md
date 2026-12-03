@@ -54,9 +54,9 @@ npm workspaces, one package per concern under `packages/`:
 - `npm run typecheck` — type-check all packages.
 - `npm run headless -- run --seed 1 --days 60` — simulate a world, print hash and time.
 - `npm run headless -- map --seed 1 --out out/city-1.svg` — export the city map.
-- `npm run dev` — open the live viewer in the browser at http://localhost:4747
-  (`?seed=N` picks the city). Until the game screens exist (Step 19 onward) this is a
-  developer viewer in `packages/game/src/dev-viewer.ts`; nothing in it feeds back into the sim.
+- `npm run dev` — open the game in the browser at http://localhost:4747
+  (`?seed=N` picks the city, `?t=TICK` the start time; screens `#title`, `#map`,
+  `#street`; the dot-map debug viewer is `/viewer.html`). Screens only read the sim.
 
 ## Determinism conventions
 
