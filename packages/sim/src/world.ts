@@ -5,6 +5,7 @@ import { EventLog } from "./log";
 import { Rng } from "./rng";
 import { Scheduler } from "./scheduler";
 import type { Population } from "./people";
+import type { WeatherSystem } from "./weather";
 import { TICKS_PER_DAY, type Tick } from "./time";
 
 /** Something that will happen at a future tick. `kind` selects the handler. */
@@ -38,6 +39,8 @@ export class World {
   pop!: Population;
   /** Set by the life system. */
   life!: Life;
+  /** Set by the weather system. */
+  weather!: WeatherSystem;
   private systems: System[] = [];
   private handlers = new Map<string, Handler>();
 

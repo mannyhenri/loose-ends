@@ -12,3 +12,5 @@ export * from "./people";
 export * from "./systems";
 export * from "./calendar";
 export * from "./life";
+export * from "./sun";
+export * from "./weather";

@@ -9,7 +9,7 @@ Status of each step in `docs/Loose_Ends_Build_Guide.docx`. (You) steps are done 
 | 2 | The city | done |
 | 3 | The residents | done |
 | 4 | Daily life | done |
-| 5 | Weather, light and the calendar | todo |
+| 5 | Weather, light and the calendar | done |
 | 6 | Secrets and money | todo |
 | 7 | Grudges | todo |
 | 8 | Crimes that emerge | todo |
@@ -98,4 +98,18 @@ guests leave when their last host goes. Calendar: day 0 = Monday 3 March 1947.
 Measured (seed 3/5): 60 days in ~1.0 s, ~240k events; weekday-only day workers at work
 at 11:00 on 100% of weekdays and 0% of weekends; people in bars at 22:00: 39 on
 weeknights (≈14 staff + 26 customers), 56 on weekends.
+
+### Step 5 — done
+Calendar: weekly paydays (Friday), monthly paydays (last weekday), market days (Wed, Sat).
+Sun at 41° N in local solar time (NOAA approximation): sunrise 6:33 / sunset 17:52 on
+day 0, 4:59 / 18:55 on day 59. Hourly seeded weather (clear, cloudy, rain building and
+easing in episodes, morning fog in calm air, wind) logged as `weather` events; street
+lamps switch on below 300 lux and log `lamps_on`/`lamps_off`. Light in lux for every
+street (sky + lamps by district + neon, dimmed by fog) and room (daylight via windows,
+lamps when someone awake is there or the business is open, street spill at night),
+checked in 30 hand-built situations. Behaviour: rain dampens strolls, visits, errands and
+bars, raises staying in, pushes trips to tram and car; umbrellas go up.
+Measured over 40 seeds × 60 days: 19.6% rainy hours (3.0% heavy), 2.4% fog, 29.7 rain
+episodes. Seed 3: optional outings 9–20h fall from 50.8/h dry to 17.7/h in heavy rain;
+3383 of 3383 umbrella owners walking in rain carried one. 60 days still ~1.1 s.
 

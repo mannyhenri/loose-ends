@@ -54,3 +54,16 @@ export function formatDate(t: Tick): string {
   const h12 = ((h + 11) % 12) + 1;
   return `${WEEKDAY_NAMES[dayOfWeek(day)]} ${d.day} ${MONTH_NAMES[d.month - 1]} ${d.year}, ${h12}:${mm} ${h < 12 ? "AM" : "PM"}`;
 }
+
+/** Weekly wages are paid on Fridays; salaries on the last weekday of the month. */
+export function isPayday(simDay: number, kind: "weekly" | "monthly"): boolean {
+  if (kind === "weekly") return dayOfWeek(simDay) === 4;
+  if (dayOfWeek(simDay) >= 5) return false;
+  // last weekday: no weekday remains in this month after today
+  const month = dateOf(simDay).month;
+  for (let d = simDay + 1; dateOf(d).month === month; d++) if (dayOfWeek(d) < 5) return false;
+  return true;
+}
+
+/** The street market runs on Wednesdays and Saturdays. */
+export const isMarketDay = (simDay: number): boolean => dayOfWeek(simDay) === 2 || dayOfWeek(simDay) === 5;

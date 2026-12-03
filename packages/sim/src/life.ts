@@ -1,4 +1,4 @@
-import { dayBit, dayOfWeek, isWeekend } from "./calendar";
+import { dayBit, dayOfWeek, isMarketDay, isPayday, isWeekend } from "./calendar";
 import {
   adjacency, buildingDistance, shortestPath, streetDistances,
   type BuildingKind, type City, type RoomType,
@@ -104,6 +104,7 @@ interface Profile {
   errands: number[];
   visits: number[]; // person ids
   front: number; // room id or -1
+  umbrella: boolean;
 }
 
 interface Trip {
@@ -138,6 +139,9 @@ export class Life implements System {
   /** Listeners for other systems (umbrellas, traces...). */
   onDepart: ((p: number, t: Tick, mode: Mode, purpose: Activity) => void)[] = [];
 
+  ownsUmbrella(p: number): boolean {
+    return this.prof[p]!.umbrella;
+  }
   roomOf(p: number): number {
     return this.loc[p]!;
   }
@@ -160,6 +164,10 @@ export class Life implements System {
     this.gen = new Int32Array(n);
     this.household = new Int32Array(n);
     this.roomPeople = this.city.rooms.map(() => new Set<number>());
+    if (world.weather) {
+      const ws = world.weather;
+      this.weather = { rain: (t) => ws.at(t).rain / 100 };
+    }
     const root = world.rng.fork("life");
     for (const p of this.pop.people) {
       this.rngs.push(root.fork(`p${p.id}`));
@@ -242,6 +250,7 @@ export class Life implements System {
       errands: p.age >= 14 ? near(["shop", "pawnshop", "bank", "station"], 6) : [],
       visits,
       front,
+      umbrella: p.role === "lord" || (p.age >= 14 ? rng.chance(0.85) : p.age >= 8 ? rng.chance(0.4) : false),
     };
   }
 
@@ -347,7 +356,7 @@ export class Life implements System {
     const dow = dayOfWeek(day);
     const weekend = dow >= 5;
     const rain = this.weather.rain(t);
-    const outdoorDamp = 1 - 0.8 * rain; // heavy rain keeps people in
+    const outdoorDamp = 1 - 0.9 * rain; // heavy rain keeps people in
     const tr = person.traits;
     const adult = person.age >= 18;
     const kid = person.age < 12;
@@ -373,7 +382,7 @@ export class Life implements System {
       return null;
     };
 
-    opts.push([kid ? 4 : 2.2, () => homeTrip(clip(dur(60, 180), Infinity))]);
+    opts.push([(kid ? 4 : 2.2) * (1 + 1.5 * rain), () => homeTrip(clip(dur(60, 180), Infinity))]);
     if (pr.front >= 0 && (tod >= 11 * 60 || tod < 2 * 60)) {
       opts.push([2.5, () => {
         const eta = t + this.travelTicks(person, here, this.city.rooms[pr.front]!.building);
@@ -382,18 +391,20 @@ export class Life implements System {
     }
     const mealTime = (tod >= 11 * 60 + 30 && tod < 13 * 60 + 30) || (tod >= 17 * 60 + 30 && tod < 20 * 60 + 30) || (tod >= 7 * 60 && tod < 9 * 60);
     if (mealTime && !kid) opts.push([0.5 + person.wealth / 120, () => atBusiness(pr.diners, "meal", 30, 65, ["diningroom", "barroom"])]);
+    const flush = isPayday(day, "weekly") || isPayday(day, "monthly") ? 1.3 : 1;
     if (tod >= 9 * 60 && tod < 18 * 60 && !kid) {
-      opts.push([(dow === 5 ? 1.8 : dow === 6 ? 0.3 : 0.8) * (0.6 + 0.4 * outdoorDamp), () => atBusiness(pr.errands, "errand", 15, 40, ["shopfloor", "bankhall", "concourse"])]);
+      const w = (dow === 5 ? 1.8 : dow === 6 ? 0.3 : 0.8) * (isMarketDay(day) ? 1.4 : 1) * flush * (0.3 + 0.7 * outdoorDamp);
+      opts.push([w, () => atBusiness(pr.errands, "errand", 15, 40, ["shopfloor", "bankhall", "concourse"])]);
     }
     if (pr.bars.length && (tod >= 17 * 60 || tod < 60)) {
-      const w = ((tr.sociability + tr.impulsiveness) / 260) * (dow >= 4 ? 2.4 : 1) * (adult ? 1 : 0);
+      const w = ((tr.sociability + tr.impulsiveness) / 260) * (dow >= 4 ? 2.4 : 1) * flush * (adult ? 1 : 0) * (0.6 + 0.4 * outdoorDamp);
       opts.push([w, () => atBusiness(pr.bars, "bar", 60, 180, ["barroom"])]);
     }
     if (pr.clubs.length && (tod >= 20 * 60 || tod < 120)) {
       opts.push([(tr.sociability / 120) * (dow >= 4 ? 2 : 0.6), () => atBusiness(pr.clubs, "club", 90, 210, ["dancefloor", "barroom"])]);
     }
     if (pr.visits.length && tod >= (kid ? 10 * 60 : 10 * 60) && tod < (kid ? 18 * 60 : 21 * 60 + 30)) {
-      const w = (tr.sociability / 70) * (dow === 6 ? 2.2 : weekend ? 1.5 : 1) * (0.5 + 0.5 * outdoorDamp);
+      const w = (tr.sociability / 70) * (dow === 6 ? 2.2 : weekend ? 1.5 : 1) * (0.3 + 0.7 * outdoorDamp);
       opts.push([w, () => {
         const q = rng.pick(pr.visits);
         const other = this.pop.people[q]!;
@@ -472,8 +483,9 @@ export class Life implements System {
     } else {
       const toB = this.city.rooms[trip.to]!.building;
       ({ route, metres } = this.route(fromB, toB));
-      ({ mode, ticks } = this.travelMode(person, fromB, toB, metres));
+      ({ mode, ticks } = this.travelMode(person, fromB, toB, metres, t));
     }
+    const umbrella = mode !== "car" && this.weather.rain(t) > 0 && this.prof[p]!.umbrella;
     const fromPlace = this.loc[p]! >= 0 ? `room:${this.loc[p]}` : `bldg:${fromB}`;
     if (this.loc[p]! >= 0) this.leaveRoom(p, t);
     this.loc[p] = -1;
@@ -483,7 +495,7 @@ export class Life implements System {
     this.until[p] = eta;
     this.w.log.append({
       tick: t, kind: "depart", place: fromPlace, people: [p],
-      data: { to: trip.to, mode, route, eta, metres: Math.round(metres), purpose: trip.purpose },
+      data: { to: trip.to, mode, route, eta, metres: Math.round(metres), purpose: trip.purpose, umbrella },
     });
     for (const f of this.onDepart) f(p, t, mode, trip.purpose);
     this.w.schedule(eta, { kind: "life:arrive", p });
@@ -597,24 +609,26 @@ export class Life implements System {
     return { route, metres: Math.max(metres, 100) };
   }
 
-  private travelTicks(person: Person, fromB: number, toB: number): number {
+  private travelTicks(person: Person, fromB: number, toB: number, t?: Tick): number {
     if (fromB === toB) return 0;
     const m = buildingDistance(this.city, fromB, toB);
-    return this.travelMode(person, fromB, toB, m).ticks;
+    return this.travelMode(person, fromB, toB, m, t ?? this.w.tick).ticks;
   }
 
-  private travelMode(person: Person, fromB: number, toB: number, metres: number): { mode: Mode; ticks: number } {
+  private travelMode(person: Person, fromB: number, toB: number, metres: number, t: Tick): { mode: Mode; ticks: number } {
     const pr = this.prof[person.id]!;
     const secWalk = metres / pr.walk;
     const toTicks = (sec: number) => Math.max(1, Math.ceil(sec / 60 / TICK_MINUTES));
+    // In rain people drive or take the tram for shorter trips, and put up with a slower ride.
+    const wet = this.weather.rain(t) >= 0.3;
     let mode: Mode = "walk", sec = secWalk;
-    if (metres > 700 && pr.hasCar) {
+    if (metres > (wet ? 300 : 700) && pr.hasCar) {
       const car = metres / 9 + 120;
-      if (car < sec) (mode = "car", sec = car);
+      if (car < sec * (wet ? 1.5 : 1)) (mode = "car", sec = car);
     }
-    if (metres > 600 && mode === "walk" && person.age >= 10) {
+    if (metres > (wet ? 400 : 600) && mode === "walk" && person.age >= 10) {
       const tram = this.tramSeconds(fromB, toB, pr.walk);
-      if (tram !== null && tram < sec * 0.85) (mode = "tram", sec = tram);
+      if (tram !== null && tram < sec * (wet ? 1.25 : 0.85)) (mode = "tram", sec = tram);
     }
     return { mode, ticks: toTicks(sec) };
   }
