@@ -1,6 +1,6 @@
 import { formatDate, lightsOn, type World } from "@loose-ends/sim";
 import {
-  drawButton, traceStrokeText, filmTreatment, hash01, mix, PALETTE, rgb, FONT, drawSpaced, type RGB,
+  drawButton, traceStrokeText, finish, hash01, mix, PALETTE, rgb, FONT, drawSpaced, type RGB,
 } from "@loose-ends/render";
 import type { PointerInfo, Screen, Shell } from "../shell";
 
@@ -90,6 +90,7 @@ export function titleScreen(shell: Shell): Screen {
       ctx.drawImage(roof, 0, 0);
       drawWetRoof(ctx, w, h, time);
       drawRain(ctx, w, h, time, live.weather());
+      finish(ctx, w, h, { bloom: 0.8, paint: 0.3, grade: 0.35, vignette: 0.55, grain: 0.06, frame });
 
       // menu
       buttons.forEach((b, i) => {
@@ -119,7 +120,6 @@ export function titleScreen(shell: Shell): Screen {
       }
       ctx.restore();
 
-      filmTreatment(ctx, w, h, frame);
     },
 
     pointer(p: PointerInfo) {

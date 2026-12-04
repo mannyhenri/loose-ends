@@ -68,11 +68,11 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
   // full screen: framed close like apartment.png — the back wall runs from the floor about
   // three quarters down to just past the top, the camera stands in the room and the
   // nearest things are cropped by the frame. Small cells fit the whole room.
-  const k = stage ? (rh * 0.75) / L.height : Math.min((rw * 0.8) / L.width, (rh * 0.6) / L.height);
+  const k = stage ? (rh * 0.68) / L.height : Math.min((rw * 0.8) / L.width, (rh * 0.6) / L.height);
   const cx = rx + rw / 2;
   const viewHalf = rw / (2 * k);
   const camX = !stage || L.width <= viewHalf * 2 * 0.92 ? L.width / 2 : Math.max(viewHalf * 0.8, Math.min(L.width - viewHalf * 0.8, sc.focusX ?? L.width / 2));
-  const yb = stage ? ry + rh * 0.77 : ry + rh * 0.08 + L.height * k + (rh * 0.6 - L.height * k) * 0.55;
+  const yb = stage ? ry + rh * 0.72 : ry + rh * 0.08 + L.height * k + (rh * 0.6 - L.height * k) * 0.55;
   const vpY = yb - EYE * k;
   const sb = (ry + rh - vpY) / (EYE * k); // scale where the floor meets the bottom edge
   const Dc = ((stage ? 2.9 : 4.6) * sb) / Math.max(0.05, sb - 1); // camera distance from the back wall
@@ -235,8 +235,8 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
       const r = S(1.6) * 2.6;
       // cone
       const g = ctx.createLinearGradient(top[0], top[1], fl[0], fl[1]);
-      g.addColorStop(0, rgb([255, 200, 130], 0.2));
-      g.addColorStop(1, rgb([255, 180, 110], 0.02));
+      g.addColorStop(0, rgb([255, 200, 130], 0.13));
+      g.addColorStop(1, rgb([255, 180, 110], 0.01));
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(top[0] - S(0.9) * 0.18, top[1]);
@@ -247,7 +247,7 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
       ctx.fill();
       // glow round the bulb
       const gr = ctx.createRadialGradient(top[0], top[1], 0, top[0], top[1], S(0.9) * 1.4);
-      gr.addColorStop(0, rgb([255, 214, 150], 0.5));
+      gr.addColorStop(0, rgb([255, 214, 150], 0.35));
       gr.addColorStop(1, rgb([255, 190, 120], 0));
       ctx.fillStyle = gr;
       ctx.fillRect(top[0] - S(0.9) * 1.4, top[1] - S(0.9) * 1.4, S(0.9) * 2.8, S(0.9) * 2.8);
@@ -399,6 +399,29 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
         LD = (d0 + d1) / 2;
         poly([P(x0, 0, d0), P(x1, 0, d0), P(x1, 0, d1 + 0.02), P(x0, 0, d1 + 0.02)], rgb(tone(base, (x0 + x1) / 2)));
       }
+    }
+    if (sc.lit && fine && L.floor !== "carpet") {
+      // a polished or waxed floor gives the lamps back in soft streaks
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.filter = `blur(${Math.max(1, k * 0.05)}px)`;
+      const shine = L.floor === "tile" ? 0.32 : 0.2;
+      for (const l of L.lamps) {
+        const a = P(l.x, 0, 0.9), b = P(l.x, 0, Math.min(Dmax, 3.2));
+        const w = S(0.9) * 0.22;
+        const g = ctx.createLinearGradient(0, a[1], 0, b[1]);
+        g.addColorStop(0, rgb([255, 200, 130], shine));
+        g.addColorStop(1, rgb([255, 170, 90], 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(a[0] - w * 0.6, a[1]);
+        ctx.lineTo(a[0] + w * 0.6, a[1]);
+        ctx.lineTo(b[0] + w * 1.4, b[1]);
+        ctx.lineTo(b[0] - w * 1.4, b[1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
     // light pools on the floor under the lamps
     if (!fine) return;
@@ -1170,19 +1193,36 @@ export function paintRoom(ctx: CanvasRenderingContext2D, rx: number, ry: number,
         ctx.fill();
       }
     } else {
-      // shade (or a wide enamel industrial one)
-      const wdt = l.kind === "industrial" ? 0.32 : 0.22;
-      ctx.fillStyle = l.kind === "industrial" ? rgb(tone([60, 70, 66], l.x)) : rgb(tone([40, 36, 32], l.x));
+      // a dark metal dome (or a wide enamel industrial one), lit from under, as in bar.png
+      const wdt = l.kind === "industrial" ? 0.34 : 0.26, hgt = 0.2;
+      const body = l.kind === "industrial" ? tone([60, 70, 66], l.x) : tone([34, 30, 28], l.x);
+      ctx.fillStyle = rgb(body);
       ctx.beginPath();
-      ctx.moveTo(p[0] - s * 0.05, p[1]);
-      ctx.lineTo(p[0] + s * 0.05, p[1]);
-      ctx.lineTo(p[0] + s * wdt, p[1] + s * 0.16);
-      ctx.lineTo(p[0] - s * wdt, p[1] + s * 0.16);
+      ctx.moveTo(p[0] - s * wdt, p[1] + s * hgt);
+      ctx.bezierCurveTo(p[0] - s * wdt, p[1] - s * 0.02, p[0] - s * 0.08, p[1] - s * 0.04, p[0] - s * 0.03, p[1] - s * 0.05);
+      ctx.lineTo(p[0] + s * 0.03, p[1] - s * 0.05);
+      ctx.bezierCurveTo(p[0] + s * 0.08, p[1] - s * 0.04, p[0] + s * wdt, p[1] - s * 0.02, p[0] + s * wdt, p[1] + s * hgt);
+      ctx.closePath();
       ctx.fill();
+      // a soft highlight down one side and a rim
+      ctx.fillStyle = rgb(scale(body, 2.2), 0.35);
+      ctx.beginPath();
+      ctx.moveTo(p[0] - s * wdt * 0.7, p[1] + s * hgt * 0.9);
+      ctx.quadraticCurveTo(p[0] - s * wdt * 0.6, p[1] + s * 0.02, p[0] - s * 0.04, p[1] - s * 0.03);
+      ctx.lineTo(p[0] - s * 0.02, p[1]);
+      ctx.quadraticCurveTo(p[0] - s * wdt * 0.4, p[1] + s * 0.05, p[0] - s * wdt * 0.45, p[1] + s * hgt * 0.9);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = inkW;
+      ctx.stroke();
       if (on) {
-        ctx.fillStyle = rgb([255, 226, 170]);
+        const g = ctx.createRadialGradient(p[0], p[1] + s * hgt, 0, p[0], p[1] + s * hgt, s * wdt);
+        g.addColorStop(0, "rgb(255,246,214)");
+        g.addColorStop(0.6, "rgb(255,214,140)");
+        g.addColorStop(1, "rgb(220,150,70)");
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.ellipse(p[0], p[1] + s * 0.16, s * wdt * 0.85, s * 0.035, 0, 0, Math.PI * 2);
+        ctx.ellipse(p[0], p[1] + s * hgt, s * wdt * 0.96, s * 0.045, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }

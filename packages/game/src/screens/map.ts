@@ -3,7 +3,7 @@ import {
   streetDistances, tickOfDay, TICK_MINUTES, WEEKDAY_NAMES,
   type Building, type Business, type City, type World,
 } from "@loose-ends/sim";
-import { cutCornerPath, drawPanel, drawSpaced, filmTreatment, FONT, PALETTE, rgb } from "@loose-ends/render";
+import { cutCornerPath, drawPanel, drawSpaced, filmTreatment, finish, FONT, PALETTE, rgb } from "@loose-ends/render";
 import type { PointerInfo, Screen, Shell } from "../shell";
 import { drawPaperMap, type MapFrame } from "./map-paper";
 
@@ -88,7 +88,10 @@ export function mapScreen(shell: Shell): Screen {
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
-      const frame = drawPaperMap(canvas.getContext("2d")!, w, h, city, world());
+      const mc = canvas.getContext("2d")!;
+      const frame = drawPaperMap(mc, w, h, city, world());
+      // aged paper: blotched and brushed, the lamp's glow spilling over it
+      finish(mc, w, h, { bloom: 0.45, paint: 0.6, grade: 0.2, shadow: [60, 44, 30], vignette: 0, grain: 0 });
       cache = { key, canvas, frame };
     }
     ctx.drawImage(cache.canvas, 0, 0);

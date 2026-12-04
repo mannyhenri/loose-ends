@@ -1,5 +1,5 @@
 import { businessOpen, formatDate, lightsOn, TICK_MINUTES, type Building } from "@loose-ends/sim";
-import { Camera, drawNeonText, filmTreatment, FONT, hash01, mix, PALETTE, rgb, scale, type RGB, type V3 } from "@loose-ends/render";
+import { Camera, drawNeonText, finish, FONT, hash01, mix, PALETTE, rgb, scale, type RGB, type V3 } from "@loose-ends/render";
 import type { PointerInfo, Screen, Shell } from "../shell";
 import { entranceOf, frontageOf, walk, type Frontage, type Walker } from "../explore";
 import { outside } from "../interior/scene";
@@ -26,8 +26,9 @@ const WALK_D = 1.7;
 
 interface Plot { b: Building; ex: Exterior; s0: number; s1: number; depth: number; name: string; near: boolean }
 
+// dark wet stone and soot-black brick, as in street.png
 const WALLS: RGB[] = [
-  [104, 62, 48], [92, 58, 46], [118, 74, 56], [84, 66, 58], [96, 80, 66], [76, 58, 52],
+  [66, 66, 72], [60, 58, 62], [74, 68, 64], [56, 60, 68], [70, 62, 58], [62, 62, 64],
 ];
 
 export function frontScreen(shell: Shell): Screen {
@@ -112,7 +113,7 @@ export function frontScreen(shell: Shell): Screen {
     }
     return Math.min(1, k);
   }
-  const ambient = () => 0.72 + (1 - env.night) * 0.25;
+  const ambient = () => 0.52 + (1 - env.night) * 0.45;
   function wallColour(c: RGB, k: number): RGB {
     const night = env.night;
     const base = mix(c, [44, 54, 70], night * 0.72);
@@ -139,7 +140,7 @@ export function frontScreen(shell: Shell): Screen {
 
   // ---- scene ------------------------------------------------------------------------
   function placeCamera(): void {
-    cam.lookAt([camS + 16, FAR + 1.5, 15], [camS - 16, 1.2, 1.2], W, H, 56);
+    cam.lookAt([camS + 13, FAR - 2, 9], [camS - 9, 0.5, 3.6], W, H, 56);
   }
 
   function drawSky(ctx: CanvasRenderingContext2D): void {
@@ -215,8 +216,8 @@ export function frontScreen(shell: Shell): Screen {
         if (!c) continue;
         const r = cam.scaleAt(c[2]) * 5.5;
         const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
-        g.addColorStop(0, rgb(PALETTE.amber, 0.55 * env.night));
-        g.addColorStop(0.45, rgb(PALETTE.amberDeep, 0.22 * env.night));
+        g.addColorStop(0, rgb(PALETTE.amber, 0.8 * env.night));
+        g.addColorStop(0.35, rgb(PALETTE.amberDeep, 0.4 * env.night));
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.save();
@@ -264,6 +265,7 @@ export function frontScreen(shell: Shell): Screen {
       pathOf(ctx, road);
       ctx.clip();
       ctx.globalCompositeOperation = "lighter";
+      ctx.filter = `blur(${Math.max(1, 2.5 * u)}px)`;
       const streak = (s: number, d: number, z: number, c: RGB, a: number, wide: number) => {
         const top = cam.project(P(s, d, 0));
         const src = cam.project(P(s, d - 0.01, z));
@@ -286,7 +288,7 @@ export function frontScreen(shell: Shell): Screen {
         g.addColorStop(1, rgb(c, 0));
         ctx.fillStyle = g;
         pathOf(ctx, [...L, ...R.reverse()]);
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.8;
         ctx.fill();
         ctx.globalAlpha = 1;
         // broken highlights across the ripples
@@ -297,18 +299,18 @@ export function frontScreen(shell: Shell): Screen {
           const step = Math.max(2, len * (0.02 + 0.05 * hash01(seed, k, 5)));
           const half = (w / 2) * (1 - t * 0.5) * (0.5 + 0.9 * hash01(seed, k, Math.floor(time * 4)));
           const wob = Math.sin(t * 11 + time * 2.5 + seed) * w * 0.15;
-          ctx.fillStyle = rgb(c, a * wet * 0.9 * Math.pow(1 - t, 1.5));
+          ctx.fillStyle = rgb(c, a * wet * 0.5 * Math.pow(1 - t, 1.5));
           ctx.fillRect(top[0] - half + wob, y, half * 2, Math.max(1, step * 0.45));
           y += step;
           k++;
         }
       };
-      if (lit()) for (const l of lampS) if (l < camS + 20 && l > camS - 160) streak(l, KERB + 0.5, 4.8, PALETTE.amber, 0.38 * env.night, 0.7);
+      if (lit()) for (const l of lampS) if (l < camS + 20 && l > camS - 160) streak(l, KERB + 0.5, 4.8, PALETTE.amber, 0.75 * env.night, 0.8);
       for (const p of near) for (const wv of p.ex.walls[p.ex.door!.wall]!.windows) {
         if (wv.floor > 2 || !lightsOn(live.world, wv.room, live.sky())) continue;
         const s = wallS(p, wv.s);
         if (s < camS - 160 || s > camS + 20) continue;
-        streak(s - 1.5, KERB + 0.4, floorZ(wv.floor) + wv.sill + wv.h / 2, PALETTE.amber, 0.22 * env.night, wv.w * 0.4);
+        streak(s - 1.5, KERB + 0.4, floorZ(wv.floor) + wv.sill + wv.h / 2, PALETTE.amber, 0.4 * env.night, wv.w * 0.4);
       }
       for (const p of far) if (p.ex.neon && neonOn(p)) streak((p.s0 + p.s1) / 2, KERB + ROAD - 0.5, 4, p.ex.neon.color, 0.35, 1.2);
       for (const p of near) if (p.ex.neon && neonOn(p)) streak(wallS(p, p.ex.neon.s), KERB + 0.6, 6, p.ex.neon.color, 0.55, 1.4);
@@ -468,8 +470,9 @@ export function frontScreen(shell: Shell): Screen {
       fill = g;
     } else {
       const g = ctx.createLinearGradient(0, g0[1], 0, g1[1]);
-      g.addColorStop(0, rgb(mix(env.skyLow, [20, 26, 38], 0.6)));
-      g.addColorStop(1, rgb([18, 22, 32]));
+      const lk = p.near ? lampLight(s, 0) * env.night : 0;
+      g.addColorStop(0, rgb(mix(mix(env.skyLow, [20, 26, 38], 0.6), [150, 90, 40], lk * 0.5)));
+      g.addColorStop(1, rgb(mix([18, 22, 32], [90, 50, 22], lk * 0.6)));
       fill = g;
     }
     ctx.fillStyle = fill;
@@ -588,6 +591,26 @@ export function frontScreen(shell: Shell): Screen {
       ctx.fillStyle = g;
       pathOf(ctx, hull);
       ctx.fill();
+      // rain falling through the light catches it
+      if (env.rain > 0) {
+        pathOf(ctx, hull);
+        ctx.clip();
+        const x0 = Math.min(...hull.map((q) => q[0])), x1 = Math.max(...hull.map((q) => q[0]));
+        const y0 = head[1], y1 = Math.max(...hull.map((q) => q[1]));
+        ctx.strokeStyle = rgb([255, 214, 150], 0.5 * env.night);
+        ctx.lineWidth = Math.max(1, u * 1.1);
+        ctx.beginPath();
+        const n = Math.floor(10 + env.rain * 0.5);
+        for (let i = 0; i < n; i++) {
+          const sp = 0.8 + hash01(s, i, 31) * 0.5;
+          const y = y0 + (((hash01(s, i, 32) + time * 1.6 * sp) % 1) * (y1 - y0 + sc * 2)) - sc;
+          const x = x0 + hash01(s, i, 33) * (x1 - x0) + (y - y0) * 0.12;
+          const len = sc * (0.5 + 0.5 * hash01(s, i, 34));
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - len * 0.12, y + len);
+        }
+        ctx.stroke();
+      }
       ctx.restore();
     }
     // post and arm
@@ -1018,7 +1041,7 @@ export function frontScreen(shell: Shell): Screen {
       ctx.fillStyle = rgb(mix(env.skyLow, [120, 126, 134], 0.4), Math.min(0.45, env.fog / 200));
       ctx.fillRect(0, 0, W, H);
     }
-    filmTreatment(ctx, W, H, Math.floor(time * 24), 0.95);
+    finish(ctx, W, H, { bloom: 0.9, paint: 0.35, grade: 0.45, vignette: 0.7, grain: 0.07, frame: Math.floor(time * 24) });
     drawUi(ctx, cur);
   }
 

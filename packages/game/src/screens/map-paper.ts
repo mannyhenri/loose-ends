@@ -120,7 +120,7 @@ export function drawPaperMap(ctx: CanvasRenderingContext2D, w: number, h: number
   const xs = [...new Set(city.nodes.map((n) => n.x))].sort((a, b) => a - b);
   const ys = [...new Set(city.nodes.map((n) => n.y))].sort((a, b) => a - b);
   const stepX = xs.length > 1 ? xs[1]! - xs[0]! : 150, stepY = ys.length > 1 ? ys[1]! - ys[0]! : 120;
-  ctx.strokeStyle = "rgba(70,52,32,0.22)";
+  ctx.strokeStyle = "rgba(70,52,32,0.1)";
   ctx.lineWidth = 1.1 * u;
   for (let x = xs[0]! - stepX * 6; x <= xs[xs.length - 1]! + stepX * 6; x += stepX / 2) {
     ctx.beginPath();
@@ -176,6 +176,23 @@ export function drawPaperMap(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.strokeStyle = "rgba(60,44,28,0.55)";
     ctx.lineWidth = 0.9 * u;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    if (b.use !== "park" && b.use !== "railyard") {
+      // yards and back lots, hatched as an engraver would
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, y0, x1 - x0, y1 - y0);
+      ctx.clip();
+      ctx.strokeStyle = "rgba(60,42,24,0.22)";
+      ctx.lineWidth = 0.7 * u;
+      ctx.beginPath();
+      const gap = 3.2 * u;
+      for (let t = -(y1 - y0); t < x1 - x0; t += gap) {
+        ctx.moveTo(x0 + t, y1);
+        ctx.lineTo(x0 + t + (y1 - y0), y0);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     if (b.use === "park") {
       for (let i = 0; i < 26; i++) {
         const tx = x0 + rnd(40, b.id, i) * (x1 - x0), ty = y0 + rnd(41, b.id, i) * (y1 - y0);
@@ -501,7 +518,7 @@ function drawFootprint(ctx: CanvasRenderingContext2D, b: Building, X: (x: number
     } else split.push([a, b2, c, d]);
   });
   split.forEach(([a, b2, c, d], i) => {
-    const k = 0.9 + rnd(92, b.id, i) * 0.22 - Math.min(0.2, b.floors * 0.025);
+    const k = 0.72 + rnd(92, b.id, i) * 0.22 - Math.min(0.2, b.floors * 0.025);
     ctx.fillStyle = `rgb(${(tone[0] * k) | 0},${(tone[1] * k) | 0},${(tone[2] * k) | 0})`;
     ctx.fillRect(a, b2, c - a, d - b2);
     ctx.strokeStyle = "rgba(34,24,14,0.85)";

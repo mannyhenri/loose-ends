@@ -176,3 +176,8 @@ neighbours on the same side of the same street and is entered through a room wit
 street door; every room offers exactly one exit per real door, leading where that door
 leads, at its doorway in the layout; walking keeps pace and stops at the ends.
 World hashes unchanged (seed 1, 60 days: de9a79fa9c48c2ce).
+
+
+### Painted finish (visual pass)
+
+Every scene now gets one shared finishing pass (`render/src/post.ts`, `finish`) before its text: bloom so lamps, neon and windows glow past their edges, a brushed paint texture made from tileable noise, a cool grade in the shadows, a vignette and grain. The street front uses a closer camera, dark wet stone walls, blurred reflections on the road, and rain lit inside the lamp cones. Rooms have dark dome lamp shades and lamp reflections on the floor, and the map's city blocks are hatched like an engraving. Tests: `render/test/post.test.ts` (the noise is deterministic, smooth and tileable).

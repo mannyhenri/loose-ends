@@ -1,5 +1,5 @@
 import { lightsOn, TICK_MINUTES, type RoomType } from "@loose-ends/sim";
-import { filmTreatment, FONT, PALETTE, rgb } from "@loose-ends/render";
+import { finish, FONT, PALETTE, rgb } from "@loose-ends/render";
 import { paintRoom, type PaintResult } from "../interior/paint";
 import { layoutFor, sceneFor } from "../interior/scene";
 import { DETECTIVE, drawWalker } from "../interior/walker";
@@ -149,7 +149,7 @@ export function roomScreen(shell: Shell): Screen {
       const ph = panelHeight(ch.length, 2, u);
       const viewH = H - ph - 34 * u;
       paint = paintRoom(ctx, 0, 0, W, viewH, sc);
-      filmTreatment(ctx, W, viewH, Math.floor(time * 24), 0.9);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, viewH); ctx.clip(); finish(ctx, W, viewH, { bloom: 0.85, paint: 0.35, grade: 0.35, shadow: [44, 40, 52], vignette: 0.75, grain: 0.07, frame: Math.floor(time * 24) }); ctx.restore();
       ctx.fillStyle = "rgb(10,12,16)";
       ctx.fillRect(0, viewH, W, H - viewH);
 
